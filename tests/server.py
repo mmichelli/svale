@@ -69,6 +69,12 @@ def watched(d):
     assert not [l for l in theirs(r, id) if l["text"] and l["speaker"] and shut + 500 < l["start_ms"] < back - 500], "words from the closed session"
     soon("over", lambda: r.json(p + "now.json")["state"] == "ended")
     return f"first picture after {first:.1f}s, {len(theirs(r, id))} lines"
+def practice(d):
+    """A practice runs as a meeting does; the server never hears of it, and nothing is left."""
+    r = Relay(d); s = Station(d); c = s.c; c.ask("server", url=r.url(), key=r.chamber); c.until("connected", lambda x: x["server"]["connected"])
+    c.ask("new", title="Hemmelig prøve", practice=True, agenda=["A"]); c.at("idle"); c.go("active"); c.until("lines", lambda x: x["line_count"] > 0); assert len(station.files(d)) == 1 and not c.state["server"]["up"]
+    c.go("recess"); c.ask("go", to="ended"); c.until("over", lambda x: x["meeting"] is None); time.sleep(1); assert not os.listdir(f"{d}/meetings"), "something was kept"; assert not r.rows("SELECT id FROM meetings"), "the server heard of it"
+    c.ask("new", title="Kommunestyret"); c.at("idle"); soon("the real one is known", lambda: r.rows("SELECT id FROM meetings")); c.go("active"); c.until("the public has it", lambda x: x["server"]["up"], 20); return "nothing left, and the real one after it reached the public"
 def server_dies(d):
     """The server is killed on air: the meeting doesn't notice, and nothing is missing afterwards."""
     r = Relay(d); s, id = begin(d, r); c = s.c; c.go("active"); soon("lines", lambda: theirs(r, id)); soon("a picture", lambda: r.get(f"/live/{id}/index.m3u8"))
@@ -116,7 +122,7 @@ def run(f):
             for p in LEFT:
                 if any(str(a).startswith(d) for a in p.args) and p.poll() is None: p.kill()
 if __name__ == "__main__":
-    wanted = [f for f in (watched, server_dies, chamber_dies, strangers, tls) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (watched, practice, server_dies, chamber_dies, strangers, tls) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1500])
     sys.exit(not all(x[0] for x in done))

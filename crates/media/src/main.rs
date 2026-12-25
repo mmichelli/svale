@@ -23,7 +23,7 @@ fn slate(words: &str) -> String {
 }
 const EMPTY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"/>"#;
 
-struct Gate { mode: Mode, file: Option<(Out, std::path::PathBuf, bool)>, stream: Option<Out>, on: String }
+struct Gate { mode: Mode, look: bool, file: Option<(Out, std::path::PathBuf, bool)>, stream: Option<Out>, on: String }
 type Shared = Arc<Mutex<Gate>>;
 type Say = mpsc::SyncSender<Event>;
 
@@ -90,8 +90,12 @@ impl Main {
             if g.lock().unwrap().mode != Mode::Live { return }
             if let (Some(at), Ok(m)) = (b.pts(), b.map_readable()) { let _ = tell.send(Event::Sound { at_ms: at.mseconds(), pcm: encode(m.as_slice()) }); }
         }))?;
-        let tell = say.clone();
-        sink("preview", Box::new(move |b| { if let Ok(m) = b.map_readable() { let _ = tell.try_send(Event::Preview { jpeg: encode(m.as_slice()) }); } }))?;
+        let (g, tell) = (gate.clone(), say.clone());
+        sink("preview", Box::new(move |b| {
+            // Before the meeting the picture comes from `looking` instead.
+            if g.lock().unwrap().look { return }
+            if let Ok(m) = b.map_readable() { let _ = tell.try_send(Event::Preview { jpeg: encode(m.as_slice()) }); }
+        }))?;
         pipe.set_state(gst::State::Playing)?;
         Ok(Main { pipe, video, sound, encoder: name })
     }
@@ -137,15 +141,38 @@ fn works(encoder: &gst::Element) -> bool {
     good
 }
 
+/// What the clerk sees before the meeting: a small pipeline of its own, which
+/// leads to this computer's window and nowhere else.
+fn looking(say: &Say) -> Result<(gst::Pipeline, gst_app::AppSrc)> {
+    let pipe = gst::parse::launch("appsrc name=from ! queue leaky=downstream max-size-buffers=2 ! videoscale ! video/x-raw,width=960,height=540 ! videoconvert ! jpegenc quality=70 ! appsink name=to sync=false max-buffers=2 drop=true")?
+        .downcast::<gst::Pipeline>().map_err(|_| anyhow::anyhow!("not a pipeline"))?;
+    let (Some(from), Some(to)) = (pipe.by_name("from").and_downcast::<gst_app::AppSrc>(), pipe.by_name("to").and_downcast::<gst_app::AppSink>()) else { bail!("no way through") };
+    from.set_caps(Some(&source::video_caps())); from.set_format(gst::Format::Time); from.set_is_live(true);
+    let tell = say.clone();
+    to.set_callbacks(gst_app::AppSinkCallbacks::builder().new_sample(move |s| {
+        let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+        if let Some(Ok(m)) = sample.buffer().map(|b| b.map_readable()) { let _ = tell.try_send(Event::Preview { jpeg: encode(m.as_slice()) }); }
+        Ok(gst::FlowSuccess::Ok)
+    }).build());
+    pipe.set_state(gst::State::Playing)?;
+    Ok((pipe, from))
+}
+/// How loud a piece of sound is, in dBFS.
+fn loud(pcm: &[u8]) -> f64 {
+    let (n, sum) = pcm.as_chunks::<4>().0.iter().fold((0u32, 0f64), |(n, s), b| { let v = f64::from(f32::from_le_bytes(*b)); (n + 1, s + v * v) });
+    if n == 0 || sum <= 0.0 { -90.0 } else { (10.0 * (sum / f64::from(n)).log10()).max(-90.0) }
+}
+
 /// Hands the main pipeline one picture every 40 ms and one piece of sound
 /// every 20 ms, whatever the cameras and the mixer do.
-fn clock(main: &Main, gate: Shared, cameras: Arc<HashMap<String, Source>>, mixer: Arc<Source>, slates: [gst::Buffer; 3], stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
+fn clock(main: &Main, (look, say): (gst_app::AppSrc, Say), gate: Shared, cameras: Arc<HashMap<String, Source>>, mixer: Arc<Source>, slates: [gst::Buffer; 3], stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
     let (video, sound, pipe) = (main.video.clone(), main.sound.clone(), main.pipe.clone());
     thread::spawn(move || {
         while pipe.current_running_time().is_none() { if stop.load(Ordering::Relaxed) { return } thread::sleep(Duration::from_millis(5)) }
         let start = pipe.current_running_time().unwrap_or_default();
         let (begun, mut i) = (Instant::now(), 0u64);
         let [recess, closed, nothing] = slates;
+        let mut peak = -90.0f64;
         while !stop.load(Ordering::Relaxed) {
             let due = Duration::from_millis(20 * i);
             if let Some(wait) = due.checked_sub(begun.elapsed()) { thread::sleep(wait) }
@@ -161,10 +188,15 @@ fn clock(main: &Main, gate: Shared, cameras: Arc<HashMap<String, Source>>, mixer
                 Mode::Slate => recess.clone(),
                 Mode::Shut => closed.clone(),
             });
+            let seen = (g.look && g.mode == Mode::Shut).then(|| (mixer.sound(), i.is_multiple_of(5).then(|| cameras.get(&g.on).and_then(Source::picture).unwrap_or_else(|| nothing.clone()))));
             drop(g);
             let stamp = |mut b: gst::Buffer, ms: u64| { let m = b.make_mut(); m.set_pts(pts); m.set_dts(gst::ClockTime::NONE); m.set_duration(gst::ClockTime::from_mseconds(ms)); b };
             let _ = sound.push_buffer(stamp(gst::Buffer::from_mut_slice(heard), 20));
             if let Some(p) = picture { let _ = video.push_buffer(stamp(p, 40)); }
+            if let Some((heard, picture)) = seen {
+                peak = peak.max(heard.map_or(-90.0, |h| loud(&h)));
+                if let Some(p) = picture { let _ = look.push_buffer(stamp(p, 100)); let _ = say.try_send(Event::Level { input: peak, speech: -90.0 }); peak = -90.0; }
+            }
             i += 1;
         }
     })
@@ -223,6 +255,7 @@ fn change(mode: Mode, gate: &Shared, main: &Main, setup: &Setup, mixer: &Source,
     let mut g = gate.lock().unwrap();
     if mode == Mode::Live && g.mode != Mode::Live { mixer.forget() }
     g.mode = mode;
+    g.look = false;
     if mode == Mode::Shut {
         let (file, stream) = (g.file.take(), g.stream.take());
         drop(g);
@@ -265,7 +298,7 @@ fn work(say: Say) -> Result<()> {
         say.send(Event::Trouble { what: format!("{e:#}") })?; source::still(None, &slate(words)) });
     let slates = [still(setup.recess.as_ref(), "Møtet har pause")?, still(setup.closed.as_ref(), "Møtet er lukket")?, still(None, "Venter på bilde")?];
 
-    let gate: Shared = Arc::new(Mutex::new(Gate { mode: Mode::Shut, file: None, stream: None, on: setup.cameras.first().map_or(String::new(), |c| c.id.clone()) }));
+    let gate: Shared = Arc::new(Mutex::new(Gate { mode: Mode::Shut, look: false, file: None, stream: None, on: setup.cameras.first().map_or(String::new(), |c| c.id.clone()) }));
     let main = Main::build(&setup, &gate, &say)?;
     let cameras: Arc<HashMap<String, Source>> = Arc::new(setup.cameras.iter().map(|c| {
         let (tell, id) = (say.clone(), c.id.clone());
@@ -279,8 +312,9 @@ fn work(say: Say) -> Result<()> {
         let _ = tell.send(Event::Microphone { up });
         if !up { let _ = tell.send(Event::Trouble { what: format!("The sound: {why}") }); }
     }));
+    let (look_pipe, look) = looking(&say)?;
     let stop = Arc::new(AtomicBool::new(false));
-    let mut threads = vec![clock(&main, gate.clone(), cameras.clone(), mixer.clone(), slates, stop.clone())];
+    let mut threads = vec![clock(&main, (look, say.clone()), gate.clone(), cameras.clone(), mixer.clone(), slates, stop.clone())];
     let server = Arc::new(Mutex::new(setup.server.clone()));
     threads.push(keep_stream(server.clone(), setup.base_ms, main.pipe.clone(), gate.clone(), say.clone(), stop.clone()));
     threads.push(watch(&main, &gate, &say, &stop));
@@ -290,6 +324,8 @@ fn work(say: Say) -> Result<()> {
     for line in lines {
         match serde_json::from_str::<Do>(&line?) {
             Ok(Do::Mode { n, mode }) => { change(mode, &gate, &main, &setup, &mixer, &say)?; say.send(Event::Done { n })?; }
+            // Never once a session is closed: only a change of mode can follow it, and that ends it.
+            Ok(Do::Look { on }) => { let mut g = gate.lock().unwrap(); g.look = on && g.mode == Mode::Shut },
             Ok(Do::Camera { id }) => if cameras.contains_key(&id) { gate.lock().unwrap().on = id },
             Ok(Do::Banner { svg }) => if let Some(b) = main.pipe.by_name("banner") { b.set_property("data", if svg.is_empty() { EMPTY } else { &svg }) },
             Ok(Do::Gain { db }) => if let Some(v) = main.pipe.by_name("gain") { v.set_property("volume", 10f64.powf(db.clamp(-24.0, 24.0) / 20.0)) },
@@ -305,7 +341,7 @@ fn work(say: Say) -> Result<()> {
     let _ = change(Mode::Shut, &gate, &main, &setup, &mixer, &say);
     stop.store(true, Ordering::Relaxed);
     for t in threads { let _ = t.join(); }
-    let _ = main.pipe.set_state(gst::State::Null);
+    let _ = (look_pipe.set_state(gst::State::Null), main.pipe.set_state(gst::State::Null));
     Ok(())
 }
 
@@ -340,7 +376,7 @@ fn watch(main: &Main, gate: &Shared, say: &Say, stop: &Arc<AtomicBool>) -> threa
                     let Some(s) = e.structure().filter(|s| s.name() == "level") else { continue };
                     let Some(rms) = s.get::<gst::glib::ValueArray>("rms").ok().and_then(|a| a.first().and_then(|v| v.get::<f64>().ok())) else { continue };
                     let rms = if rms.is_finite() { rms.max(-90.0) } else { -90.0 };
-                    if m.src().is_some_and(|s| s.name() == "input") { input = rms } else { let _ = say.try_send(Event::Level { input, speech: rms }); }
+                    if m.src().is_some_and(|s| s.name() == "input") { input = rms } else if !gate.lock().unwrap().look { let _ = say.try_send(Event::Level { input, speech: rms }); }
                 }
                 _ => {}
             }

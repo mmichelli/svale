@@ -131,9 +131,10 @@ impl Station {
                 if self.profile.is_none() { return Err("The profile has to be put right first.".into()) }
                 let title = text("title");
                 if title.is_empty() { return Err("Give the meeting a name.".into()) }
-                self.new_meeting(title, agenda(&v["agenda"]))?;
+                self.new_meeting(title, agenda(&v["agenda"]), v["practice"] == true)?;
             }
             "agenda" => {
+                if self.rules.want() == State::Closed && who == Who::Outside { return Err("Only the clerk in the room can do this during a closed session.".into()) }
                 let new = agenda(&v["agenda"]);
                 let m = self.meeting.as_mut().ok_or("There is no meeting yet.")?;
                 (m.agenda, m.item) = svale_core::agenda::replace(&m.agenda, m.item, new);
@@ -164,6 +165,8 @@ impl Station {
                 if self.meeting.is_none() { return Err("There is no meeting yet.".into()) }
                 return self.go(who, to);
             }
+            // Only a person can say that the room is still in use, or answer what the clerk was asked.
+            "decline" | "still_here" if who != Who::Clerk => return Err("Only the clerk in the room can do this.".into()),
             "decline" => self.rules.decline(),
             "preset" => {
                 let (camera, preset) = (text("camera"), v["preset"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("Say which preset, by its number.")?);
@@ -191,10 +194,10 @@ impl Station {
         Ok(Value::Null)
     }
 
-    fn new_meeting(&mut self, title: String, agenda: Vec<Item>) -> Result<(), String> {
+    fn new_meeting(&mut self, title: String, agenda: Vec<Item>, practice: bool) -> Result<(), String> {
         self.rules = Rules::new(&boot());
         let began = now_ms();
-        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, recordings: Vec::new(), delivered: false };
+        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, practice, recordings: Vec::new(), delivered: false };
         self.store.save(&m)?;
         self.older.extend(self.meeting.replace(m));
         self.director = Director::default();
@@ -224,6 +227,7 @@ impl Station {
     fn tell_mode(&mut self, c: Command) {
         if c.mode != Mode::Live { self.saying.clear(); self.engine_do(engine::Do::Break) } else { self.sound_now() }
         if !self.media.as_ref().is_some_and(|m| m.tell(&media::Do::Mode { n: c.n, mode: c.mode })) { self.media = None; }
+        self.show();
     }
     fn keep(&mut self) -> Result<(), String> { if let Some(m) = &mut self.meeting { m.kept = self.rules.kept() } self.save() }
     fn save(&mut self) -> Result<(), String> { self.meeting.as_ref().map_or(Ok(()), |m| self.store.save(m)) }
@@ -266,10 +270,11 @@ impl Station {
                 self.trouble.remove("media");
                 let c = self.rules.media_back();
                 self.tell_mode(c);
-                self.show();
             }
             Done { n } => {
                 self.rules.done(n);
+                if self.rules.shown() == Some(State::Idle) { if let Some(m) = &self.media { m.tell(&media::Do::Look { on: true }); } }
+                if self.rules.shown() == Some(State::Ended) { if let Some(m) = self.meeting.take_if(|m| m.practice) { let _ = std::fs::remove_dir_all(self.store.folder(&m.id)); self.lines.clear(); self.forget_sound(); } }
                 // An ended meeting needs neither helper.
                 if self.rules.shown() == Some(State::Ended) { self.media_no += 1; if let Some(m) = self.media.take() { m.end(Duration::from_secs(6)) } }
             }
@@ -394,7 +399,8 @@ impl Station {
     fn show(&mut self) {
         let (Some(p), Some(m)) = (&self.profile, &self.media) else { return };
         let seat = self.director.speaking().and_then(|m| p.seat(m));
-        let svg = seat.map_or(String::new(), |s| {
+        // Nobody's name stands over the recess picture.
+        let svg = seat.filter(|_| self.rules.want() == State::Active).map_or(String::new(), |s| {
             let own = p.lower_third.as_ref().and_then(|f| std::fs::read_to_string(self.profile_dir.join(f)).ok());
             profile::lower_third(own.as_deref().unwrap_or(PLAIN_BANNER), &s.speaker_name, &s.title_or_party)
         });
@@ -452,7 +458,7 @@ impl Station {
             Heard::Said(FromServer::Viewers { count }) => self.relay.viewers = count,
             Heard::Said(FromServer::Ask { id, what }) => {
                 // Only what an outside system has a use for.
-                let r = match what["cmd"].as_str() { Some("go" | "agenda" | "item" | "preset") => self.asked(0, Who::Outside, &what), _ => Err("The chamber does not do that for others.".into()) };
+                let r = match what["cmd"].as_str() { _ if self.meeting.as_ref().is_some_and(|m| m.practice) => Err("The chamber is practising.".into()), Some("go" | "agenda" | "item" | "preset") => self.asked(0, Who::Outside, &what), _ => Err("The chamber does not do that for others.".into()) };
                 let offered = matches!(&r, Ok(v) if v["offered"] == true);
                 let item = self.meeting.as_ref().and_then(|m| m.item);
                 self.say(FromChamber::Answer { id, ok: r.is_ok(), error: r.err().unwrap_or_default(), offered, item });
@@ -469,7 +475,7 @@ impl Station {
     /// Tell the server what has changed since it was last told.
     fn tell_server(&mut self) {
         if !self.relay.up { return }
-        let Some(m) = &self.meeting else { return };
+        let Some(m) = self.meeting.as_ref().filter(|m| !m.practice) else { return };
         let (id, now) = (m.id.clone(), m.told(self.rules.shown(), 0));
         if self.relay.told.as_ref() != Some(&now) {
             self.relay.told = Some(now.clone());
@@ -597,7 +603,7 @@ impl Station {
     fn state(&self) -> Value {
         let m = self.meeting.as_ref();
         json!({
-            "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item,
+            "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item, "practice": m.practice,
                 "files": m.recordings.len(), "to_send": m.to_send().count()})),
             "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
             "quiet": self.quiet,

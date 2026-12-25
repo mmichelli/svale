@@ -17,6 +17,8 @@ pub struct Meeting {
     pub kept: Kept,
     #[serde(default)] pub agenda: Vec<Item>,
     #[serde(default)] pub item: Option<usize>,
+    /// Nobody outside ever hears of it, and it is thrown away when it ends.
+    #[serde(default)] pub practice: bool,
     #[serde(default)] pub recordings: Vec<Recording>,
     /// The server has the whole of an ended meeting: every line and recording.
     #[serde(default)] pub delivered: bool,

@@ -52,11 +52,20 @@ pub fn begin(agenda: &mut [Item], now: Option<usize>, on_air: Option<u64>) {
     if let Some(i) = now.and_then(|n| agenda.get_mut(n - 1)) { i.at_ms = i.at_ms.or(on_air) }
 }
 
-/// A new agenda in place of the old: an item that keeps its name keeps its
-/// time, and the meeting stays on the one it was on.
+/// A new agenda in place of the old.  An item that keeps its name keeps its
+/// time, wherever it is moved; so does one whose name was only put right, and
+/// the meeting stays on the one it was on.
 pub fn replace(old: &[Item], now: Option<usize>, mut new: Vec<Item>) -> (Vec<Item>, Option<usize>) {
-    for i in &mut new { i.at_ms = i.at_ms.or_else(|| old.iter().find(|o| o.title == i.title)?.at_ms) }
-    let on = now.and_then(|n| old.get(n - 1)).and_then(|o| new.iter().position(|i| i.title == o.title)).map(|i| i + 1);
+    // Which old item each new one is.  Each is used once: two items may have the same name.
+    let mut was: Vec<Option<usize>> = vec![None; new.len()];
+    for (n, i) in new.iter().enumerate() { was[n] = (0..old.len()).find(|o| old[*o].title == i.title && !was.contains(&Some(*o))) }
+    let gone: Vec<usize> = (0..old.len()).filter(|o| !was.contains(&Some(*o))).collect();
+    let unknown: Vec<usize> = (0..new.len()).filter(|n| was[*n].is_none()).collect();
+    // As many new names as old ones that are gone: they were renamed.  Otherwise only one that stands where it stood.
+    if gone.len() == unknown.len() { for (o, n) in gone.into_iter().zip(unknown) { was[n] = Some(o) } }
+    else { for n in unknown { if gone.contains(&n) { was[n] = Some(n) } } }
+    for (i, o) in new.iter_mut().zip(&was) { i.at_ms = i.at_ms.or_else(|| old[(*o)?].at_ms) }
+    let on = now.and_then(|n| was.iter().position(|w| *w == Some(n - 1))).map(|i| i + 1);
     (new, on)
 }
 
@@ -104,5 +113,12 @@ mod tests {
         let (new, now) = replace(&old, Some(2), ["X", "A", "B"].map(|t| Item { title: t.into(), at_ms: None }).into());
         assert_eq!((times(&new), now), (vec![None, None, Some(7)], Some(3)));
         assert_eq!(replace(&old, Some(2), vec![]).1, None);
+        let named = |t: &[&str]| t.iter().map(|t| Item { title: (*t).into(), at_ms: None }).collect::<Vec<_>>();
+        // A spelling put right, also while another item is added.
+        assert_eq!(replace(&old, Some(2), named(&["A", "Bee", "C"])), (vec![old[0].clone(), Item { title: "Bee".into(), at_ms: Some(7) }, old[2].clone()], Some(2)));
+        assert_eq!(replace(&old, Some(2), named(&["A", "Bee", "C", "D"])).1, Some(2));
+        // Two items with one name are still two.
+        let two = [Item { title: "R".into(), at_ms: Some(1) }, Item { title: "R".into(), at_ms: None }];
+        assert_eq!(times(&replace(&two, Some(2), named(&["R", "R"])).0), [Some(1), None]);
     }
 }

@@ -9,3 +9,4 @@ pub mod link;
 pub mod media;
 pub mod meeting;
 pub mod profile;
+pub mod words;

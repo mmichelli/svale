@@ -42,6 +42,9 @@ pub enum Do {
     /// Always the first.
     Open(Box<Setup>),
     Mode { n: u64, mode: Mode },
+    /// Before the meeting: show this computer, and nobody else, what the camera
+    /// sees and how loud it is.  Any change of mode ends it.
+    Look { on: bool },
     Camera { id: String },
     /// The banner as SVG; empty takes it away.
     Banner { svg: String },
