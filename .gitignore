@@ -4,3 +4,6 @@ target/
 /out/
 node_modules/
 __pycache__/
+
+# Research stays on this computer.
+/docs/product/
