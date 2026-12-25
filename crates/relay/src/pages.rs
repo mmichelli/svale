@@ -7,7 +7,7 @@ const BIRD: &str = r#"<img src="/web/mark.svg" alt="" width="52" height="52">"#;
 /// Everything is the server's own: no page of ours loads or tells anybody anything.
 const RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors ";
 /// Names a municipality can't have, since they are addresses of something else.
-pub const TAKEN: &[&str] = &["api", "live", "video", "web", "m", "v1", "rett", "healthz"];
+pub const TAKEN: &[&str] = &["api", "live", "video", "web", "m", "p", "v1", "rett", "healthz"];
 
 fn escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
 /// In one pass, so that a title with braces in it stays a title.

@@ -2,7 +2,7 @@
 <html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{TITLE}}</title><meta property="og:title" content="{{HEAD}}"><meta property="og:site_name" content="{{NAME}}"><meta property="og:type" content="video.other"><link rel="icon" href="/web/icon.svg"><link rel="stylesheet" href="/web/app.css"></head>
 <body><a class="skip" href="#main" data-t="skip">Hopp til innholdet</a><div class="page">
 <header class="bar"><a class="home" href="/{{SLUG}}">{{BIRD}}<span>{{NAME}}</span></a><div class="tongues"></div></header>
-<main id="main" data-began="{{BEGAN}}"><div class="top"><h1>{{HEAD}}</h1><p class="when"></p><p id="badge" class="onair" data-t="live" hidden>Direkte nå</p><p id="trouble" role="status"></p></div>
+<main id="main" data-began="{{BEGAN}}"><div class="top"><h1>{{HEAD}}</h1><p class="when"></p><p id="badge" class="onair" data-t="live" hidden>Direkte nå</p><p id="trouble" role="status"></p><div class="share"><button class="do quiet" id="share" data-t="share">Del</button><span id="shared" role="status"></span></div></div>
 <div class="watch"><div>
 <video controls playsinline preload="metadata" hidden></video>
 <div class="stand" role="status" hidden>{{BIRD}}<strong></strong><p></p></div>
@@ -10,5 +10,8 @@
 <div id="line" aria-hidden="true" hidden><svg class="wire"></svg></div>
 <div id="rec" hidden><h2 data-t="cases">Agenda</h2><ol class="cases"></ol><div class="share"><button class="do quiet" id="copy" data-t="copy">Kopier lenke hit</button><a id="text" download data-t="download">Last ned teksten</a><span id="done" role="status"></span></div></div>
 </div><div class="words" hidden><h2 id="w" data-t="what_said">Hva som ble sagt</h2>
-<form class="find" role="search"><label for="in" data-t="in_meeting">Søk i møtet</label><input id="in" type="search" autocomplete="off"></form><p class="note"></p><div class="said" tabindex="0" role="region" aria-labelledby="w"></div></div></div></main></div>
+<form class="find" role="search"><label for="in" data-t="in_meeting">Søk i møtet</label><input id="in" type="search" autocomplete="off"></form><p class="note"></p><div class="share"><button class="do quiet" id="tip" aria-pressed="false" data-t="tip">Meld feil i teksten</button><span id="tipped" role="status"></span></div><div class="said" tabindex="0" role="region" aria-labelledby="w"></div></div></div></main></div>
+<dialog aria-labelledby="tip-title"><form><h2 id="tip-title" data-t="tip_title">Hva skal det stå?</h2><p id="tip-help" data-t="tip_help"></p><div><button class="do quiet" type="button" id="tip-hear" data-t="tip_hear">Hør linjen</button></div>
+<label for="tip-who" data-t="speaker">Taler</label><input id="tip-who" maxlength="100" autocomplete="off" list="tip-names"><datalist id="tip-names"></datalist><label for="tip-text" data-t="line_text">Tekst</label><textarea id="tip-text" rows="4" maxlength="1000" required aria-describedby="tip-help"></textarea><p id="tip-why" class="state bad" role="alert"></p>
+<div class="pair"><button class="do" data-t="tip_send">Send til kommunen</button><button class="do quiet" type="button" id="tip-no" data-t="cancel">Avbryt</button></div></form></dialog>
 <script type="module" src="/web/meeting.js"></script></body></html>

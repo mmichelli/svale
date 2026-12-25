@@ -91,8 +91,34 @@ def told(d):
     r.post("/v1/settings", {"keep_days": 1}, method="PUT"); c = sqlite3.connect(f"{r.d}/svale.db", timeout=10); c.execute("UPDATE meetings SET ended_at=ended_at-172800000"); c.commit(); c.close()
     soon("forgotten", lambda: not os.path.exists(f"{r.d}/meetings/{id}") and not r.rows("SELECT 1 FROM lines") and not r.rows("SELECT 1 FROM words"), 10); assert status(r, f"/api/meeting/{id}")[0] == 404
     return f"{len(got)} messages in order"
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+def leads(r, path):
+    try: urllib.request.build_opener(Stay).open(r.url() + path, timeout=10)
+    except urllib.error.HTTPError as e: return e.headers["Location"]
+def planned(d):
+    """The timetable, what the public says is wrong, and a municipality that keeps its recordings to itself."""
+    r = Relay(d); now = int(time.time() * 1000); hour = 3_600_000
+    new = lambda **k: r.post("/v1/plans", {"title": "Kommunestyret", "at": now + hour, "room": "Salen", "agenda": ["Budsjett", " "], **k})
+    code, p = new(); assert code == 200 and p["agenda"] == ["Budsjett"], p; far = new(at=now + 48 * hour)[1]; assert new(title=" ")[0] == 400 and r.post("/v1/plans", {"title": "x", "at": now}, key=r.chamber)[0] == 401
+    assert leads(r, f"/p/{p['id']}") == f"/svaledal?plan={p['id']}" and status(r, "/p/999")[0] == 404
+    assert r.post(f"/v1/plans/{far['id']}", {**far, "cancelled": True}, method="PUT")[0] == 200; cal = r.get("/api/svaledal/moter.ics").decode(); assert cal.count("BEGIN:VEVENT") == 2 and "STATUS:CANCELLED" in cal and f"{r.url()}/p/{p['id']}" in cal, cal
+    assert r.get(f"/api/svaledal/plans/{p['id']}/mote.ics").decode().count("BEGIN:VEVENT") == 1
+    r, s, id, m = held(d, 8, r); assert leads(r, f"/p/{p['id']}") == f"/m/{id}"; assert [x["id"] for x in r.json("/api/svaledal/plans")["plans"]] == [far["id"]]
+    assert r.post(f"/v1/plans/{far['id']}", {}, method="DELETE")[0] == 200 and r.post(f"/v1/plans/{far['id']}", {}, method="DELETE")[0] == 404
+    # Anybody may say what a line should be; only the clerk changes it.
+    l = r.json(f"/api/meeting/{id}")["lines"][0]; tip = lambda **k: r.post(f"/api/meeting/{id}/tips", {"line": l["i"], "speaker": l["speaker"], "text": "noe annet", **k}, key="nobody")[0]
+    assert [tip(), tip(), tip(text=l["text"]), tip(text=" "), tip(line=9999), tip(text="x" * 1001)] == [200, 200, 400, 400, 404, 400]; mine = lambda: r.post(f"/v1/meetings/{id}", {}, method="GET")[1]
+    all = mine()["tips"]; assert len(all) == 1 and r.json(f"/api/meeting/{id}")["lines"][0]["text"] == l["text"], all; use = lambda text, key=None: r.post(f"/v1/meetings/{id}/tips/{all[0]['id']}", {"speaker": l["speaker"], "text": text}, key=key)[0]
+    assert use(l["text"], "nobody") == 401 and use("something older") == 409 and use(l["text"]) == 200 and use("noe annet") == 404 and not mine()["tips"]
+    soon("the new words", lambda: r.json("/api/svaledal/search?q=annet")["hits"]); many = [tip(text=f"nr {n}") for n in range(40)]; assert many.count(200) == 18 and set(many) == {200, 429}, many
+    # No archive: the public has nothing of it, the clerk still has the video.
+    assert r.post("/v1/settings", {"archive": False}, method="PUT")[0] == 200; pub = r.json(f"/api/meeting/{id}"); assert not pub["video"] and not pub["captions"] and pub["lines"] == [] and r.json("/api/svaledal/search?q=annet")["hits"] == []
+    assert status(r, m["video"])[0] == 404 and status(r, m["captions"])[0] == 404 and tip(text="igjen") == 404; at = mine()["video_at"]; assert status(r, at, Range="bytes=0-9")[0] == 206 and status(r, at[:-1] + ("0" if at[-1] != "0" else "1"))[0] == 404 and status(r, at.replace("til=", "til=9"))[0] == 404
+    r.post("/v1/settings", {"archive": True}, method="PUT"); assert status(r, m["video"], Range="bytes=0-9")[0] == 206
+    return "shared, corrected by the public, and kept inside"
 if __name__ == "__main__":
-    wanted = [f for f in (corrected, taken_out, handed_over, told) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (corrected, taken_out, handed_over, told, planned) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(server.run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1500])
     sys.exit(not all(x[0] for x in done))

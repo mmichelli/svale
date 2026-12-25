@@ -140,3 +140,32 @@ dialog form { display: grid; gap: 1rem; }
 .pair { display: flex; flex-wrap: wrap; gap: .5rem; }
 @media (max-width: 60rem) { .desk { grid-template-columns: minmax(0, 1fr); } .desk aside { top: 0; max-height: none; position: static; z-index: 2; background: var(--belly); padding-block: .5rem; } }
 @media (prefers-reduced-motion: no-preference) { .said { scroll-behavior: smooth; } }
+
+/* The timetable, and what the public says is wrong */
+#coming { margin-bottom: 3rem; }
+#coming > h2 { margin: 0 0 .75rem; }
+h3 { margin: 0; font-size: 1.25rem; line-height: 1.25; }
+.meetings > li:has(> div) { grid-template-columns: 13rem 1fr; }
+.meetings > li > div { display: grid; gap: .3rem; justify-items: start; }
+.meetings time::first-letter { text-transform: uppercase; }
+.meetings [aria-current=true] { background: var(--sky); box-shadow: 0 0 0 1rem var(--sky); border-radius: .1rem; border-top-color: transparent; }
+.meetings [aria-current=true] :is(p, time) { color: var(--ink); }
+.meetings [aria-current=true] .do.quiet { background: var(--belly); }
+.off h3 { text-decoration: line-through; }
+.meetings .cancelled { color: var(--throat); font-weight: 700; }
+.tips { font-weight: 700; } .meetings p.tips { color: var(--ink); }
+summary { cursor: pointer; padding-block: .3rem; }
+details ol { margin: .25rem 0 .5rem; padding-left: 1.5rem; }
+.meetings .share { margin-top: .5rem; }
+.said.picking button { outline: 1px dashed var(--link); outline-offset: -2px; margin-block: .3rem; }
+[aria-pressed=true].do.quiet { background: var(--back); color: var(--on-back); }
+dialog :is(input, textarea) { width: 100%; }
+dialog:has(#tip-text) { width: min(34rem, 100% - 2rem); }
+.fix .tip { grid-column: 2; display: grid; gap: .5rem; padding: .75rem 1rem; border-radius: .4rem; background: var(--sky); }
+.plan { margin-top: 1rem; width: 100%; }
+.check { display: flex; gap: .75rem; align-items: center; font-weight: 700; }
+.check input { min-height: 0; width: 1.5rem; height: 1.5rem; accent-color: var(--back); }
+#desk > section > * + * { margin-top: .75rem; }
+@media (max-width: 34rem) { .meetings > li:has(> div) { grid-template-columns: 1fr; } }
+.meetings > li > div > * { grid-column: 1; }
+.fix .tip .do.quiet { background: var(--belly); }

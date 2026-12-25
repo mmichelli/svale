@@ -1,6 +1,7 @@
-import { $, begin, clock, day, el, get, marked, t } from "/web/common.js";
+import { $, begin, clock, day, el, get, marked, share, t } from "/web/common.js";
 import { wire } from "/web/wire.js";
 const id = location.pathname.split("/")[2], ask = new URLSearchParams(location.search), video = $("video"), find = $("#in");
+let over = false;
 let m, live, hls, said = "", follow = true, moved = 0, away = false;
 find.value = ask.get("q") ?? "";
 
@@ -14,7 +15,7 @@ function drawRecorded() {
   for (const l of m.lines) {
     if (only && !only.has(l)) continue;
     if (l.speaker !== who || only) { who = l.speaker; list.append(el("h3", {}, who || t("unknown"))); }
-    list.append(el("button", { "data-at": l.start_ms, onclick: () => { follow = true; go(l.start_ms); } }, el("span", {}, ...marked(l.text, q))));
+    list.append(el("button", { "data-at": l.start_ms, onclick: () => { if (tipping) { openTip(l); return; } follow = true; go(l.start_ms); } }, el("span", {}, ...marked(l.text, q))));
   }
   if (only && !only.size) list.append(el("p", {}, t("no_hits", { q })));
   const note = $(".note"); note.textContent = m.captions_checked ? t("checked") : t("machine");
@@ -26,7 +27,7 @@ function go(ms) { video.currentTime = ms / 1000 + .01; video.play().catch(() => 
 function here() {
   if (!m?.video) return;
   const ms = video.currentTime * 1000, c = caseAt(ms); line.at(ms, c?.n);
-  for (const li of document.querySelectorAll(".cases li")) { li.classList.toggle("here", +li.dataset.n === c?.n); li.toggleAttribute("aria-current", +li.dataset.n === c?.n); }
+  for (const li of document.querySelectorAll(".cases li")) { li.classList.toggle("here", +li.dataset.n === c?.n); +li.dataset.n === c?.n ? li.setAttribute("aria-current", "true") : li.removeAttribute("aria-current"); }
   let now; for (const b of document.querySelectorAll(".said button")) { if (+b.dataset.at <= ms) now = b; else break; }
   const old = $(".said .here"); if (now === old) return;
   old?.classList.remove("here"); now?.classList.add("here");
@@ -38,6 +39,27 @@ for (const e of ["wheel", "touchmove", "keydown"]) $(".said").addEventListener(e
 find.addEventListener("input", () => { if (m?.video) { drawRecorded(); here(); } });
 $(".words .find").addEventListener("submit", e => { e.preventDefault(); $(".said button")?.click(); });
 $("#copy").addEventListener("click", async () => { const u = new URL(location.href); u.search = `?t=${Math.floor(video.currentTime)}`; try { await navigator.clipboard.writeText(u); $("#done").textContent = t("copied"); } catch { history.replaceState(null, "", u); $("#done").textContent = u; } setTimeout(() => $("#done").textContent = "", 4000); });
+// ---- saying that a line is wrong ----
+let tipping = false, line_of, until = 0;
+const tips = $("dialog");
+function pick(on) { tipping = on; $("#tip").setAttribute("aria-pressed", on); $(".said").classList.toggle("picking", on); $("#tipped").textContent = on ? t("tip_pick") : ""; }
+function openTip(l) {
+  line_of = l; video.pause(); $("#tip-who").value = l.speaker; $("#tip-text").value = l.text; $("#tip-why").textContent = "";
+  $("#tip-names").replaceChildren(...[...new Set(m.lines.map(l => l.speaker).filter(Boolean))].map(n => el("option", { value: n }))); tips.showModal(); $("#tip-text").focus();
+}
+$("#tip").addEventListener("click", () => pick(!tipping));
+$("#tip-no").addEventListener("click", () => tips.close());
+$("#tip-hear").addEventListener("click", () => { until = line_of.end_ms / 1000 + .4; go(line_of.start_ms); });
+video.addEventListener("timeupdate", () => { if (until && video.currentTime > until) { video.pause(); until = 0; } });
+tips.addEventListener("close", () => { if (until) { video.pause(); until = 0; } });
+$("form", tips).addEventListener("submit", async e => {
+  e.preventDefault(); const speaker = $("#tip-who").value.trim(), text = $("#tip-text").value.trim(), l = line_of;
+  if (!text || (text === l.text && speaker === l.speaker)) { $("#tip-why").textContent = t("tip_same"); return; }
+  try { await get(`/api/meeting/${id}/tips`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ line: l.i, speaker, text }) }); tips.close(); pick(false); $("#tipped").textContent = t("tip_thanks"); }
+  catch (e) { $("#tip-why").textContent = t(e.status === 429 ? "tip_many" : "tip_failed"); }
+});
+$("#share").addEventListener("click", () => share(`/m/${id}`, document.title, x => { $("#shared").textContent = x; setTimeout(() => $("#shared").textContent = "", 4000); }));
+
 function showRecorded() {
   stop(); $("#live").hidden = true; $("#rec").hidden = $(".words").hidden = $("#line").hidden = false; stand(null);
   if (video.dataset.src !== m.video) {
@@ -83,7 +105,7 @@ async function step() {
     m ??= {}; const n = await get(`/live/${id}/now.json`); away = false; Object.assign(m, { now: n });
     if (n.state === "ended") {
       const r = await get(`/api/meeting/${id}`); Object.assign(m, r); if (r.video) { showRecorded(); return; }
-      stop(); $("#live").hidden = true; stand("soon"); return;
+      stop(); $("#live").hidden = $("#badge").hidden = true; stand(r.archive ? "soon" : "over"); over = !r.archive; return;
     }
     if (n.state === "active" && n.sent) unstick(); else stood = { at: -1, since: Date.now() };
     $("#live").hidden = n.state !== "active"; $("#badge").hidden = n.state !== "active";
@@ -99,4 +121,4 @@ function draw() {
 }
 begin(draw); step();
 // Not all at the same moment, however many are watching.
-(function again() { setTimeout(async () => { if (!document.hidden || live) { if (!m?.video) await step(); } again(); }, 1500 + Math.random() * 700 + (m?.video ? 60000 : 0)); })();
+(function again() { setTimeout(async () => { if (!document.hidden || live) { if (!m?.video) await step(); } again(); }, 1500 + Math.random() * 700 + (m?.video || over ? 60000 : 0)); })();

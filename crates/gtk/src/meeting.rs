@@ -35,7 +35,7 @@ fn meter(name: &str) -> (gtk::Box, gtk::LevelBar) {
 impl Page {
     pub fn new(ui: &Rc<Ui>) -> Rc<Page> {
         let (what, more, watching) = (label(""), label(""), label(""));
-        what.add_css_class("what"); more.add_css_class("more"); watching.add_css_class("watching");
+        what.add_css_class("what"); more.add_css_class("more"); watching.add_css_class("watching"); watching.set_wrap(false);
         what.set_accessible_role(gtk::AccessibleRole::Status);
         let words = column(0); words.append(&what); words.append(&more); words.set_hexpand(true);
         let band = row(20); band.add_css_class("band"); band.append(&words); band.append(&watching);

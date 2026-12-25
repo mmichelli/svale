@@ -1,5 +1,5 @@
 //! What the municipality does with its meetings, with its admin key.
-use crate::{archive, chamber::{admin, Refuse}, db::{now, secret, Place, Row}, hooks, Shared};
+use crate::{archive, chamber::{admin, Refuse}, db::{now, secret, Place, Row, Used}, hooks, Shared};
 use axum::{extract::{Path, State}, http::{HeaderMap, StatusCode}, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -28,13 +28,15 @@ fn about(m: &Row) -> Value {
 
 pub async fn all(State(app): State<Shared>, h: HeaderMap) -> Answer {
     let p = admin(&app, &h)?;
-    Ok(Json(json!({"municipality": p.name, "slug": p.slug, "keep_days": p.keep_days, "webhook": p.hook_url, "webhooks_waiting": app.db.events_waiting(p.id)?, "chamber_connected": app.chambers.lock().unwrap().contains_key(&p.id),
-        "meetings": app.db.meetings(Some(p.id))?.iter().map(about).collect::<Vec<_>>()})))
+    Ok(Json(json!({"municipality": p.name, "slug": p.slug, "keep_days": p.keep_days, "archive": p.archive, "webhook": p.hook_url, "webhooks_waiting": app.db.events_waiting(p.id)?, "chamber_connected": app.chambers.lock().unwrap().contains_key(&p.id),
+        "meetings": app.db.meetings(Some(p.id))?.iter().map(|m| { let mut v = about(m); v["tips"] = app.db.tip_count(&m.id)?.into(); Ok(v) }).collect::<Result<Vec<_>, Refuse>>()?})))
 }
 pub async fn one(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>) -> Answer {
     let (_, m) = mine(&app, &h, &id)?;
     let mut v = about(&m);
     v["lines"] = app.db.lines_to_correct(&id)?.into_iter().map(|(i, l, heard)| json!({"i": i, "start_ms": l.start_ms, "end_ms": l.end_ms, "speaker": l.speaker, "text": l.text, "heard": heard, "video_ms": archive::in_video(&m.spans, l.start_ms), "cut": archive::is_cut(&m.cuts, l.start_ms, l.end_ms)})).collect();
+    v["video_at"] = crate::public::for_clerk(&app, &m).into();
+    v["tips"] = app.db.tips(&id)?.into_iter().map(|t| json!({"id": t.id, "line": t.line, "speaker": t.speaker, "text": t.text, "at": t.at})).collect();
     v["log"] = app.db.log(&id)?.into_iter().map(|(at, what)| json!({"at": at, "what": what})).collect();
     Ok(Json(v))
 }
@@ -46,6 +48,22 @@ pub async fn correct(State(app): State<Shared>, h: HeaderMap, Path((id, i)): Pat
     let tidy = |s: Option<String>| s.map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "));
     if c.text.as_ref().is_some_and(|t| t.len() > 5000) || c.speaker.as_ref().is_some_and(|t| t.len() > 200) { return Err(bad("That is too long for one caption.")) }
     if !app.db.correct(&id, i, tidy(c.text).as_deref(), tidy(c.speaker).as_deref())? { return Err(Refuse(StatusCode::NOT_FOUND, "There is no such line.".into())) }
+    Ok(Json(json!({"ok": true})))
+}
+/// The line as the clerk saw it.
+#[derive(Deserialize)]
+pub struct Saw { speaker: String, text: String }
+pub async fn use_tip(State(app): State<Shared>, h: HeaderMap, Path((id, tip)): Path<(String, i64)>, Json(saw): Json<Saw>) -> Answer {
+    mine(&app, &h, &id)?;
+    match app.db.use_tip(&id, tip, (&saw.speaker, &saw.text))? {
+        Used::Yes => Ok(Json(json!({"ok": true}))),
+        Used::Gone => Err(Refuse(StatusCode::NOT_FOUND, "Somebody has dealt with that suggestion.".into())),
+        Used::Changed => Err(no("Somebody else has changed the line. Load the page again.")),
+    }
+}
+pub async fn drop_tip(State(app): State<Shared>, h: HeaderMap, Path((id, tip)): Path<(String, i64)>) -> Answer {
+    mine(&app, &h, &id)?;
+    app.db.drop_tip(&id, tip)?;
     Ok(Json(json!({"ok": true})))
 }
 #[derive(Deserialize)]
@@ -102,6 +120,7 @@ pub async fn settings(State(app): State<Shared>, h: HeaderMap, Json(v): Json<Val
         let days = match k { Value::Null => None, k => Some(k.as_i64().filter(|d| (1..=36_500).contains(d)).ok_or(bad("keep_days is a number of days, or null to keep for good."))?) };
         app.db.keep_days(p.id, days)?;
     }
+    if let Some(on) = v.get("archive") { app.db.archive(p.id, on.as_bool().ok_or(bad("archive is true or false."))?)? }
     if let Some(u) = v.get("webhook") {
         match u.as_str().filter(|u| !u.is_empty()) {
             None => app.db.hook(p.id, None)?,

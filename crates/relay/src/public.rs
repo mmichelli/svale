@@ -16,8 +16,8 @@ impl Watching {
     pub fn count(&mut self) -> usize { self.seen.retain(|_, t| t.elapsed() < Duration::from_secs(20)); self.seen.len() }
 }
 
-fn gone() -> Refuse { Refuse(StatusCode::NOT_FOUND, "There is nothing here.".into()) }
-fn kept(r: impl IntoResponse, how: &'static str, kind: &'static str) -> Response { ([(header::CACHE_CONTROL, how), (header::CONTENT_TYPE, kind), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], r).into_response() }
+pub fn gone() -> Refuse { Refuse(StatusCode::NOT_FOUND, "There is nothing here.".into()) }
+pub fn kept(r: impl IntoResponse, how: &'static str, kind: &'static str) -> Response { ([(header::CACHE_CONTROL, how), (header::CONTENT_TYPE, kind), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], r).into_response() }
 
 pub async fn health(State(app): State<Shared>) -> Result<Json<Value>, Refuse> {
     app.db.places()?;
@@ -75,17 +75,18 @@ fn standing(app: &Shared, id: &str) -> Result<Value, Refuse> {
 
 /// A meeting as the public has it: every time is the video's.
 fn told(m: &crate::db::Row) -> Value {
-    let there = |t: u64| in_video(&m.spans, t).filter(|_| m.video().is_some());
-    json!({"id": m.id, "title": m.title, "began": m.began, "state": m.state,
-        "video": m.video().map(|n| format!("/video/{}/{n}.mp4", m.id)), "captions": m.video().map(|n| format!("/video/{}/{n}.vtt", m.id)), "length_ms": m.spans.last().map(|(_, there, long)| there + long), "captions_checked": m.captions_ok_at.is_some(),
+    let there = |t: u64| in_video(&m.spans, t).filter(|_| m.shown().is_some());
+    json!({"id": m.id, "title": m.title, "began": m.began, "state": m.state, "archive": m.archive,
+        "video": m.shown().map(|n| format!("/video/{}/{n}.mp4", m.id)), "captions": m.shown().map(|n| format!("/video/{}/{n}.vtt", m.id)), "length_ms": m.spans.last().map(|(_, there, long)| there + long), "captions_checked": m.captions_ok_at.is_some(),
         "agenda": m.agenda.iter().enumerate().map(|(n, i)| json!({"n": n + 1, "title": i.title, "at_ms": i.at_ms.filter(|t| !is_cut(&m.cuts, *t, *t + 1)).and_then(there)})).collect::<Vec<_>>()})
 }
 /// The lines the public may read, at the video's times.
-pub fn readable(db: &crate::db::Db, m: &crate::db::Row) -> Result<Vec<svale_core::captions::Segment>, Refuse> {
-    Ok(db.lines(&m.id, 0)?.into_iter().filter(|l| !l.speaker.is_empty() || !l.text.starts_with('[')).filter(|l| !is_cut(&m.cuts, l.start_ms, l.end_ms)).filter_map(|mut l| {
+pub fn readable(db: &crate::db::Db, m: &crate::db::Row) -> Result<Vec<svale_core::captions::Segment>, Refuse> { Ok(numbered(db, m)?.into_iter().map(|(_, l)| l).collect()) }
+fn numbered(db: &crate::db::Db, m: &crate::db::Row) -> Result<Vec<(i64, svale_core::captions::Segment)>, Refuse> {
+    Ok(db.lines_to_correct(&m.id)?.into_iter().filter(|(_, l, _)| !l.speaker.is_empty() || !l.text.starts_with('[')).filter(|(_, l, _)| !is_cut(&m.cuts, l.start_ms, l.end_ms)).filter_map(|(i, mut l, _)| {
         let (from, long) = (in_video(&m.spans, l.start_ms)?, l.end_ms - l.start_ms);
         (l.start_ms, l.end_ms) = (from, from + long);
-        Some(l)
+        Some((i, l))
     }).collect())
 }
 fn seen(app: &Shared, id: &str) -> Result<crate::db::Row, Refuse> { app.db.meeting(id)?.filter(|m| !m.withdrawn).ok_or_else(gone) }
@@ -93,31 +94,75 @@ fn seen(app: &Shared, id: &str) -> Result<crate::db::Row, Refuse> { app.db.meeti
 pub async fn meetings(State(app): State<Shared>, Path(slug): Path<String>) -> Result<Response, Refuse> {
     let p = app.db.place(&slug)?.ok_or_else(gone)?;
     let all: Vec<Value> = app.db.meetings(Some(p.id))?.iter().filter(|m| !m.withdrawn).map(told).collect();
-    Ok(kept(Json(json!({"municipality": p.name, "meetings": all})), "public, max-age=5", "application/json"))
+    Ok(kept(Json(json!({"municipality": p.name, "archive": p.archive, "meetings": all})), "public, max-age=5", "application/json"))
 }
 pub async fn meeting(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response, Refuse> {
     let m = seen(&app, &id)?;
     let mut v = told(&m);
     // Without a video there is nothing yet to check the words against.
-    v["lines"] = if m.video().is_some() { json!(readable(&app.db, &m)?) } else { json!([]) };
+    v["lines"] = if m.shown().is_some() { numbered(&app.db, &m)?.into_iter().map(|(i, l)| json!({"i": i, "start_ms": l.start_ms, "end_ms": l.end_ms, "speaker": l.speaker, "text": l.text})).collect() } else { json!([]) };
     Ok(kept(Json(v), "public, max-age=5", "application/json"))
+}
+/// How many a meeting can have waiting, and one sender can send in a while.
+const TIPS: i64 = 200;
+const EACH: usize = 20;
+const WHILE: Duration = Duration::from_secs(600);
+/// Who has sent tips of late, by a hash that is forgotten with them.
+#[derive(Default)]
+pub struct Senders { salt: std::hash::RandomState, sent: HashMap<u64, Vec<Instant>> }
+impl Senders {
+    fn may(&mut self, h: &HeaderMap) -> bool {
+        use std::hash::BuildHasher;
+        self.sent.retain(|_, t| { t.retain(|t| t.elapsed() < WHILE); !t.is_empty() });
+        let who = self.salt.hash_one(h.get("x-forwarded-for").map(|v| v.as_bytes()));
+        if self.sent.len() >= MOST && !self.sent.contains_key(&who) { return false }
+        let t = self.sent.entry(who).or_default();
+        if t.len() >= EACH { return false }
+        t.push(Instant::now());
+        true
+    }
+}
+#[derive(Deserialize)]
+pub struct Tip { line: i64, #[serde(default)] speaker: String, text: String }
+/// Somebody says what a line should be.  The clerk decides.
+pub async fn tip(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>, Json(t): Json<Tip>) -> Result<Json<Value>, Refuse> {
+    let m = seen(&app, &id)?;
+    if m.shown().is_none() { return Err(gone()) }
+    let tidy = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (speaker, text) = (tidy(&t.speaker), tidy(&t.text));
+    if text.is_empty() || text.chars().count() > 1000 || speaker.chars().count() > 100 { return Err(Refuse(StatusCode::BAD_REQUEST, "Write what was said, in at most 1000 letters.".into())) }
+    let (_, l) = numbered(&app.db, &m)?.into_iter().find(|(i, _)| *i == t.line).ok_or_else(gone)?;
+    if l.text == text && l.speaker == speaker { return Err(Refuse(StatusCode::BAD_REQUEST, "That is what the line says already.".into())) }
+    if !app.senders.lock().unwrap().may(&h) || !app.db.tip(&id, t.line, &speaker, &text, TIPS)? { return Err(Refuse(StatusCode::TOO_MANY_REQUESTS, "Many suggestions are waiting. Try again later.".into())) }
+    Ok(Json(json!({"ok": true})))
 }
 #[derive(Deserialize)]
 pub struct Words { q: String }
 pub async fn search(State(app): State<Shared>, Path(slug): Path<String>, Query(w): Query<Words>) -> Result<Response, Refuse> {
     let p = app.db.place(&slug)?.ok_or_else(gone)?;
-    let hits: Vec<Value> = app.db.search(p.id, &w.q.chars().take(200).collect::<String>())?.into_iter().filter(|(m, _)| m.video().is_some())
+    let hits: Vec<Value> = app.db.search(p.id, &w.q.chars().take(200).collect::<String>())?.into_iter().filter(|(m, _)| m.shown().is_some())
         .filter_map(|(m, l)| Some(json!({"meeting": m.id, "title": m.title, "began": m.began, "at_ms": in_video(&m.spans, l.start_ms)?, "speaker": l.speaker, "text": l.text}))).collect();
     Ok(kept(Json(json!({"hits": hits})), "public, max-age=5", "application/json"))
 }
+/// A clerk's leave to see a video the public may not, for some hours.
+#[derive(Deserialize)]
+pub struct Leave { til: Option<u64>, s: Option<String> }
+fn leave(app: &Shared, id: &str, til: u64) -> String { crate::hooks::sign(&app.secret, til, id) }
+/// Where a clerk finds the video.
+pub fn for_clerk(app: &Shared, m: &crate::db::Row) -> Option<String> {
+    let til = clock() + 12 * 3600 * 1000;
+    m.video().map(|n| format!("/video/{}/{n}.mp4?til={til}&s={}", m.id, leave(app, &m.id, til)))
+}
 /// `3.mp4` or `3.vtt`: only the one that is right now.  A cache keeps them an
 /// hour at most, which is how long something taken out can linger there.
-pub async fn video(State(app): State<Shared>, Path((id, file)): Path<(String, String)>, r: Request) -> Result<Response, Refuse> {
+pub async fn video(State(app): State<Shared>, Path((id, file)): Path<(String, String)>, Query(l): Query<Leave>, r: Request) -> Result<Response, Refuse> {
     let m = seen(&app, &id)?;
-    let no = m.video().ok_or_else(gone)?;
+    let clerk = l.til.is_some_and(|til| til > clock() && l.s.as_deref() == Some(&leave(&app, &id, til)));
+    let no = if clerk { m.video() } else { m.shown() }.ok_or_else(gone)?;
     if file == format!("{no}.vtt") { return Ok(kept(svale_core::captions::vtt(&readable(&app.db, &m)?), "public, max-age=60", "text/vtt; charset=utf-8")) }
     if file != format!("{no}.mp4") { return Err(gone()) }
     let path = archive::video(&app.data.join("meetings").join(&m.id), no);
     let sent = tower_http::services::ServeFile::new_with_mime(path, &"video/mp4".parse::<mime::Mime>().expect("a kind")).try_call(r).await?;
-    Ok(([(header::CACHE_CONTROL, "public, max-age=3600"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], sent).into_response())
+    let how = if clerk { "private, no-store" } else { "public, max-age=3600" };
+    Ok(([(header::CACHE_CONTROL, how), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], sent).into_response())
 }

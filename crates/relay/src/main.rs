@@ -14,8 +14,9 @@ mod live;
 mod office;
 mod pages;
 mod public;
+mod timetable;
 
-use axum::{extract::DefaultBodyLimit, routing::{get, post, put}, Router};
+use axum::{extract::DefaultBodyLimit, http::header, response::{IntoResponse, Response}, routing::{get, post, put}, Router};
 use std::{collections::{BTreeSet, HashMap}, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
 pub struct OnLine { pub tx: tokio::sync::mpsc::Sender<svale_core::link::FromServer>, pub no: u64 }
@@ -35,6 +36,9 @@ pub struct App {
     /// What the public is told of each meeting, for a second at a time.
     pub now: tokio::sync::Mutex<HashMap<String, (std::time::Instant, axum::body::Bytes)>>,
     pub viewers: Mutex<HashMap<String, public::Watching>>,
+    pub senders: Mutex<public::Senders>,
+    /// For what this run of the server has signed.
+    pub secret: String,
 }
 pub type Shared = Arc<App>;
 
@@ -57,6 +61,14 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/meetings", get(clerk::all))
         .route("/v1/meetings/{id}", get(clerk::one))
         .route("/v1/meetings/{id}/lines/{i}", put(clerk::correct))
+        .route("/v1/meetings/{id}/tips/{tip}", post(clerk::use_tip).delete(clerk::drop_tip))
+        .route("/v1/plans", get(timetable::all).post(timetable::add))
+        .route("/v1/plans/{plan}", put(timetable::change).delete(timetable::remove))
+        .route("/p/{plan}", get(timetable::link))
+        .route("/api/{slug}/plans", get(timetable::public))
+        .route("/api/{slug}/moter.ics", get(timetable::calendar))
+        .route("/api/{slug}/plans/{file}/mote.ics", get(timetable::one))
+        .route("/api/meeting/{id}/tips", post(public::tip))
         .route("/v1/meetings/{id}/captions/approve", post(clerk::approve_captions))
         .route("/v1/meetings/{id}/cuts", post(clerk::cut).delete(clerk::uncut))
         .route("/v1/meetings/{id}/withdraw", post(clerk::withdraw))
@@ -67,8 +79,17 @@ pub fn router(app: Shared) -> Router {
         .route("/live/{id}/index.m3u8", get(public::playlist))
         .route("/live/{id}/{run}/{file}", get(public::piece))
         .route("/live/{id}/now.json", get(public::now))
+        .layer(axum::middleware::map_response(told))
         .layer(DefaultBodyLimit::max(chamber::CHUNK + 1024))
         .with_state(app)
+}
+
+/// A refusal the web framework made itself, in the same form as our own: `{"error": …}`.
+async fn told(r: Response) -> Response {
+    let words = r.headers().get(header::CONTENT_TYPE).is_some_and(|t| t.as_bytes().starts_with(b"text/plain"));
+    if !r.status().is_client_error() || !words { return r }
+    let (code, body) = (r.status(), axum::body::to_bytes(r.into_body(), 10_000).await.unwrap_or_default());
+    (code, axum::Json(serde_json::json!({"error": String::from_utf8_lossy(&body)}))).into_response()
 }
 
 #[tokio::main]
@@ -100,7 +121,7 @@ async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<()
             let ports = arg("--media-ports").unwrap_or_else(|| "9001-9050".into());
             let (a, b) = ports.split_once('-').and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?))).ok_or("--media-ports is two numbers, such as 9001-9050")?;
             let packager = std::env::current_exe()?.with_file_name(format!("svale-packager{}", std::env::consts::EXE_SUFFIX));
-            let app: Shared = Arc::new(App { db, data, packager, inside: args.iter().any(|a| a == "--internal-webhooks"), chambers: Mutex::default(), live: Mutex::default(), saying: Mutex::default(), ports: Mutex::new((a..=b).collect()), asked: Mutex::default(), viewers: Mutex::default(), now: tokio::sync::Mutex::default() });
+            let app: Shared = Arc::new(App { db, data, packager, inside: args.iter().any(|a| a == "--internal-webhooks"), chambers: Mutex::default(), live: Mutex::default(), saying: Mutex::default(), ports: Mutex::new((a..=b).collect()), asked: Mutex::default(), viewers: Mutex::default(), senders: Mutex::default(), secret: db::secret(), now: tokio::sync::Mutex::default() });
             tokio::spawn(archive::work(app.clone()));
             tokio::spawn(hooks::deliver(app.clone()));
             // Every viewer is a connection, and systems begin with room for a thousand.

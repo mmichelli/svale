@@ -22,20 +22,31 @@ CREATE TABLE log(meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE
 CREATE VIRTUAL TABLE words USING fts5(text, speaker, tokenize='unicode61 remove_diacritics 0');
 ", "ALTER TABLE meetings ADD COLUMN item INTEGER;",
 // Set once the municipality has changed the agenda itself: the chamber no longer does.
-"ALTER TABLE meetings ADD COLUMN agenda_own INTEGER NOT NULL DEFAULT 0;"];
+"ALTER TABLE meetings ADD COLUMN agenda_own INTEGER NOT NULL DEFAULT 0;",
+// The timetable, and what the public has said is wrong in a transcript.
+"CREATE TABLE plans(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, title TEXT NOT NULL, at INTEGER NOT NULL, room TEXT NOT NULL, agenda TEXT NOT NULL,
+  cancelled INTEGER NOT NULL DEFAULT 0, changes INTEGER NOT NULL DEFAULT 0, changed_at INTEGER NOT NULL, meeting TEXT REFERENCES meetings(id) ON DELETE SET NULL);
+CREATE INDEX plans_of ON plans(place, at);
+CREATE TABLE tips(id INTEGER PRIMARY KEY AUTOINCREMENT, meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, i INTEGER NOT NULL, speaker TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(meeting, i, speaker, text));",
+// Whether the public gets the recordings once a meeting is over.
+"ALTER TABLE places ADD COLUMN archive INTEGER NOT NULL DEFAULT 1;"];
 
 pub struct Db(Mutex<Connection>);
 #[derive(Debug, Clone)]
-pub struct Place { pub id: i64, pub slug: String, pub name: String, pub keep_days: Option<i64>, pub need_yes: bool, pub hook_url: Option<String>, pub hook_secret: Option<String> }
+pub struct Place { pub id: i64, pub slug: String, pub name: String, pub keep_days: Option<i64>, pub need_yes: bool, pub hook_url: Option<String>, pub hook_secret: Option<String>, pub archive: bool }
 #[derive(Debug, Clone)]
 pub struct Row { pub id: String, pub place: i64, pub title: String, pub began: u64, pub state: String, pub agenda: Vec<svale_core::link::Item>, pub item: Option<usize>, pub files: Vec<(String, u64)>, pub open: bool,
     /// Where each stretch of the master begins, in the meeting's time and the master's, and how long it is.
     pub spans: Vec<(u64, u64, u64)>, pub master: bool, pub ended_at: Option<u64>, pub captions_ok_at: Option<u64>, pub withdrawn: bool,
     pub draft: Option<serde_json::Value>, pub draft_no: i64, pub approved_no: i64, pub out_no: i64, pub cuts: Vec<(u64, u64)>,
     /// How often the cuts have changed, and which of those the video was made for.
-    pub cut_no: i64, pub made_no: i64 }
+    pub cut_no: i64, pub made_no: i64,
+    /// Whether the municipality lets the public have its recordings.
+    pub archive: bool }
 impl Row {
-    /// The number of the video that may be seen, if there is one.
+    /// The number of the video the public may see.
+    pub fn shown(&self) -> Option<i64> { self.video().filter(|_| self.archive) }
+    /// The number of the video as it should be, if it is made.
     pub fn video(&self) -> Option<i64> { (self.master && !self.withdrawn && self.made_no == self.cut_no && !self.spans.is_empty()).then_some(self.made_no) }
 }
 
@@ -63,12 +74,12 @@ impl Db {
         Ok((chamber, admin))
     }
     fn place_by(&self, col: &str, v: &str) -> R<Option<Place>> {
-        self.lock().query_row(&format!("SELECT id,slug,name,keep_days,need_yes,hook_url,hook_secret FROM places WHERE {col}=?"), [v], place).optional()
+        self.lock().query_row(&format!("SELECT id,slug,name,keep_days,need_yes,hook_url,hook_secret,archive FROM places WHERE {col}=?"), [v], place).optional()
     }
     pub fn chamber(&self, key: &str) -> R<Option<Place>> { self.place_by("chamber_key", &hash(key)) }
     pub fn admin(&self, key: &str) -> R<Option<Place>> { self.place_by("admin_key", &hash(key)) }
     pub fn place(&self, slug: &str) -> R<Option<Place>> { self.place_by("slug", slug) }
-    pub fn places(&self) -> R<Vec<Place>> { let c = self.lock(); let mut s = c.prepare("SELECT id,slug,name,keep_days,need_yes,hook_url,hook_secret FROM places ORDER BY name")?; let r = s.query_map([], place)?.collect(); r }
+    pub fn places(&self) -> R<Vec<Place>> { let c = self.lock(); let mut s = c.prepare("SELECT id,slug,name,keep_days,need_yes,hook_url,hook_secret,archive FROM places ORDER BY name")?; let r = s.query_map([], place)?.collect(); r }
 
     pub fn meeting(&self, id: &str) -> R<Option<Row>> { self.lock().query_row(&format!("SELECT {ROW} FROM meetings WHERE id=?"), [id], row).optional() }
     pub fn meetings(&self, place: Option<i64>) -> R<Vec<Row>> {
@@ -94,6 +105,11 @@ impl Db {
         if state != was {
             let kind = match (was.as_str(), state.as_str()) { ("idle", "active") => Some("meeting.started"), (_, "recess" | "closed") => Some("meeting.paused"), (_, "active") => Some("meeting.resumed"), _ => None };
             if let Some(k) = kind { say(&t, p.id, k, &serde_json::json!({"meeting": id, "title": m.title, "state": state}))? }
+            // The meeting that was planned for about now is this one, and its link leads here.
+            if was == "idle" && state == "active" {
+                t.execute("UPDATE plans SET meeting=?1 WHERE id=(SELECT id FROM plans WHERE place=?2 AND meeting IS NULL AND NOT cancelled AND abs(at-?3)<=?4 ORDER BY lower(title)<>lower(?5),abs(at-?3) LIMIT 1)
+                    AND NOT EXISTS(SELECT 1 FROM plans WHERE meeting=?1)", params![id, p.id, now() as i64, NEAR_MS, m.title])?;
+            }
             if state == "ended" { t.execute("UPDATE meetings SET ended_at=? WHERE id=? AND ended_at IS NULL", params![now() as i64, id])?; }
         }
         t.commit()?;
@@ -242,6 +258,7 @@ impl Db {
     }
 
     pub fn keep_days(&self, place: i64, days: Option<i64>) -> R<()> { self.lock().execute("UPDATE places SET keep_days=? WHERE id=?", params![days, place]).map(|_| ()) }
+    pub fn archive(&self, place: i64, on: bool) -> R<()> { self.lock().execute("UPDATE places SET archive=? WHERE id=?", params![on, place]).map(|_| ()) }
     pub fn outlived(&self, now: u64) -> R<Vec<String>> {
         let c = self.lock();
         let mut s = c.prepare_cached("SELECT m.id FROM meetings m JOIN places p ON p.id=m.place WHERE m.state='ended' AND p.keep_days IS NOT NULL AND m.ended_at+p.keep_days*86400000<?")?;
@@ -259,6 +276,7 @@ impl Db {
         let mut c = self.lock();
         let t = c.transaction()?;
         t.execute("DELETE FROM events WHERE place=?", [place])?;
+        t.execute("DELETE FROM plans WHERE place=?", [place])?;
         t.execute("DELETE FROM places WHERE id=?", [place])?;
         t.commit()
     }
@@ -283,6 +301,84 @@ impl Db {
     pub fn event_taken(&self, id: i64) -> R<()> { self.lock().execute("DELETE FROM events WHERE id=?", [id]).map(|_| ()) }
     pub fn event_later(&self, id: i64, at: u64) -> R<()> { self.lock().execute("UPDATE events SET tries=tries+1,next_at=? WHERE id=?", params![at as i64, id]).map(|_| ()) }
 }
+/// A planned meeting this near to when one starts is taken to be that one.
+const NEAR_MS: i64 = 3 * 3600 * 1000;
+/// A meeting that is to be.
+#[derive(Debug, Clone)]
+pub struct Plan { pub id: i64, pub place: i64, pub title: String, pub at: u64, pub room: String, pub agenda: Vec<String>, pub cancelled: bool,
+    /// How often it has changed, which calendars go by, and when it last did.
+    pub changes: i64, pub changed_at: u64, pub meeting: Option<String> }
+/// What somebody thinks a line should be.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tip { pub id: i64, pub line: i64, pub speaker: String, pub text: String, pub at: u64 }
+#[derive(Debug, PartialEq)]
+pub enum Used { Yes, Gone, Changed }
+const PLAN: &str = "id,place,title,at,room,agenda,cancelled,changes,changed_at,meeting";
+fn plan(r: &rusqlite::Row) -> R<Plan> {
+    Ok(Plan { id: r.get(0)?, place: r.get(1)?, title: r.get(2)?, at: r.get::<_, i64>(3)? as u64, room: r.get(4)?, agenda: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(), cancelled: r.get(6)?, changes: r.get(7)?, changed_at: r.get::<_, i64>(8)? as u64, meeting: r.get(9)? })
+}
+/// The timetable.
+impl Db {
+    pub fn plan(&self, id: i64) -> R<Option<Plan>> { self.lock().query_row(&format!("SELECT {PLAN} FROM plans WHERE id=?"), [id], plan).optional() }
+    /// Those from `since` on, the first one first.
+    pub fn plans(&self, place: i64, since: u64) -> R<Vec<Plan>> {
+        let c = self.lock();
+        let mut s = c.prepare_cached(&format!("SELECT {PLAN} FROM plans WHERE place=? AND at>=? ORDER BY at,id"))?;
+        let r = s.query_map(params![place, since as i64], plan)?.collect(); r
+    }
+    /// A new one when it has no number; false when there is none to change.
+    pub fn set_plan(&self, p: &Plan) -> R<Option<i64>> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        let (id, at) = (p.id, now() as i64);
+        let n = if id == 0 { t.execute("INSERT INTO plans(place,title,at,room,agenda,cancelled,changed_at) VALUES(?,?,?,?,?,?,?)", params![p.place, p.title, p.at as i64, p.room, js(&p.agenda), p.cancelled, at])? }
+            else { t.execute("UPDATE plans SET title=?3,at=?4,room=?5,agenda=?6,cancelled=?7,changes=changes+1,changed_at=?8 WHERE id=?1 AND place=?2", params![id, p.place, p.title, p.at as i64, p.room, js(&p.agenda), p.cancelled, at])? };
+        if n == 0 { return Ok(None) }
+        let id = if id == 0 { t.last_insert_rowid() } else { id };
+        say(&t, p.place, "timetable.changed", &serde_json::json!({"plan": id, "title": p.title, "at": p.at, "cancelled": p.cancelled}))?;
+        t.commit()?;
+        Ok(Some(id))
+    }
+    pub fn drop_plan(&self, place: i64, id: i64) -> R<bool> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        let n = t.execute("DELETE FROM plans WHERE id=? AND place=?", params![id, place])?;
+        if n > 0 { say(&t, place, "timetable.changed", &serde_json::json!({"plan": id, "removed": true}))? }
+        t.commit()?;
+        Ok(n > 0)
+    }
+}
+/// What the public says is wrong.  It changes nothing until the clerk uses it.
+impl Db {
+    /// False when the meeting has as many as it can take.  The same one twice is one.
+    pub fn tip(&self, id: &str, line: i64, speaker: &str, text: &str, most: i64) -> R<bool> {
+        let c = self.lock();
+        if c.query_row("SELECT count(*) FROM tips WHERE meeting=?", [id], |r| r.get::<_, i64>(0))? >= most { return Ok(false) }
+        c.execute("INSERT OR IGNORE INTO tips(meeting,i,speaker,text,at) VALUES(?,?,?,?,?)", params![id, line, speaker, text, now() as i64])?;
+        Ok(true)
+    }
+    pub fn tips(&self, id: &str) -> R<Vec<Tip>> {
+        let c = self.lock();
+        let mut s = c.prepare_cached("SELECT id,i,speaker,text,at FROM tips WHERE meeting=? ORDER BY i,id")?;
+        let r = s.query_map([id], |r| Ok(Tip { id: r.get(0)?, line: r.get(1)?, speaker: r.get(2)?, text: r.get(3)?, at: r.get::<_, i64>(4)? as u64 }))?.collect(); r
+    }
+    pub fn tip_count(&self, id: &str) -> R<i64> { self.lock().query_row("SELECT count(*) FROM tips WHERE meeting=?", [id], |r| r.get(0)) }
+    /// Put a tip in its line's place, if the line still is what the clerk saw.
+    pub fn use_tip(&self, id: &str, tip: i64, saw: (&str, &str)) -> R<Used> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        let found: Option<(i64, String, String, String, String)> = t.query_row("SELECT l.i,l.speaker,l.text,t.speaker,t.text FROM tips t JOIN lines l ON l.meeting=t.meeting AND l.i=t.i WHERE t.meeting=? AND t.id=?", params![id, tip], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional()?;
+        let Some((i, who, text, new_who, new)) = found else { return Ok(Used::Gone) };
+        if (who.as_str(), text.as_str()) != saw { return Ok(Used::Changed) }
+        t.execute("UPDATE lines SET text=?3,speaker=?4 WHERE meeting=?1 AND i=?2", params![id, i, new, new_who])?;
+        t.execute("UPDATE words SET text=?3,speaker=?4 WHERE rowid=(SELECT n*1000000+?2 FROM meetings WHERE id=?1)", params![id, i, new, new_who])?;
+        t.execute("DELETE FROM tips WHERE id=?", [tip])?;
+        note(&t, id, &format!("a suggestion from the public was used in line {}", i + 1))?;
+        t.commit()?;
+        Ok(Used::Yes)
+    }
+    pub fn drop_tip(&self, id: &str, tip: i64) -> R<bool> { self.lock().execute("DELETE FROM tips WHERE meeting=? AND id=?", params![id, tip]).map(|n| n > 0) }
+}
 /// A message for the municipality's other systems.
 pub struct Event { pub id: i64, pub kind: String, pub body: String, pub at: i64, pub tries: u32 }
 /// `text` with whole words changed, or nothing when they are not in it.
@@ -303,13 +399,13 @@ pub fn say(c: &Connection, place: i64, kind: &str, body: &serde_json::Value) -> 
     c.execute("INSERT INTO events(place,kind,body,at) SELECT id,?2,?3,?4 FROM places WHERE id=?1 AND hook_url IS NOT NULL", params![place, kind, body.to_string(), now() as i64]).map(|_| ())
 }
 fn js(v: &impl serde::Serialize) -> String { serde_json::to_string(v).unwrap_or_else(|_| "[]".into()) }
-fn place(r: &rusqlite::Row) -> R<Place> { Ok(Place { id: r.get(0)?, slug: r.get(1)?, name: r.get(2)?, keep_days: r.get(3)?, need_yes: r.get(4)?, hook_url: r.get(5)?, hook_secret: r.get(6)? }) }
-const ROW: &str = "id,place,title,began,state,agenda,files,open,spans,master,ended_at,captions_ok_at,withdrawn,draft,draft_no,approved_no,out_no,cuts,cut_no,made_no,item";
+fn place(r: &rusqlite::Row) -> R<Place> { Ok(Place { id: r.get(0)?, slug: r.get(1)?, name: r.get(2)?, keep_days: r.get(3)?, need_yes: r.get(4)?, hook_url: r.get(5)?, hook_secret: r.get(6)?, archive: r.get(7)? }) }
+const ROW: &str = "id,place,title,began,state,agenda,files,open,spans,master,ended_at,captions_ok_at,withdrawn,draft,draft_no,approved_no,out_no,cuts,cut_no,made_no,item,(SELECT archive FROM places WHERE places.id=meetings.place)";
 fn row(r: &rusqlite::Row) -> R<Row> {
     fn un<T: serde::de::DeserializeOwned + Default>(s: String) -> T { serde_json::from_str(&s).unwrap_or_default() }
     let at = |v: Option<i64>| v.map(|v| v as u64);
     Ok(Row { id: r.get(0)?, place: r.get(1)?, title: r.get(2)?, began: r.get::<_, i64>(3)? as u64, state: r.get(4)?, agenda: un(r.get(5)?), files: un(r.get(6)?), open: r.get(7)?, spans: un(r.get(8)?), master: r.get(9)?,
-        ended_at: at(r.get(10)?), captions_ok_at: at(r.get(11)?), withdrawn: r.get(12)?, draft: r.get::<_, Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()), draft_no: r.get(14)?, approved_no: r.get(15)?, out_no: r.get(16)?, cuts: un(r.get(17)?), cut_no: r.get(18)?, made_no: r.get(19)?, item: r.get::<_, Option<i64>>(20)?.map(|n| n as usize) })
+        ended_at: at(r.get(10)?), captions_ok_at: at(r.get(11)?), withdrawn: r.get(12)?, draft: r.get::<_, Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()), draft_no: r.get(14)?, approved_no: r.get(15)?, out_no: r.get(16)?, cuts: un(r.get(17)?), cut_no: r.get(18)?, made_no: r.get(19)?, item: r.get::<_, Option<i64>>(20)?.map(|n| n as usize), archive: r.get(21)? })
 }
 
 #[cfg(test)]
@@ -321,6 +417,41 @@ mod tests {
         assert_eq!(put_words("Per og Person, per. Per", "Per", "Pär").unwrap(), "Pär og Person, per. Pär");
         assert_eq!(put_words("Åper", "per", "x"), None);
         assert_eq!(put_words("Kari Nordman sa", "Kari Nordman", "Kari Nordmann").unwrap(), "Kari Nordmann sa");
+    }
+    #[test]
+    fn a_plan_leads_to_the_meeting_it_became() {
+        let d = Db::open(Path::new(":memory:")).unwrap();
+        let (chamber, _) = d.add_place("svaledal", "Svaledal").unwrap();
+        let p = d.chamber(&chamber).unwrap().unwrap();
+        let hour = 3_600_000;
+        let make = |title: &str, at: u64, cancelled| d.set_plan(&Plan { id: 0, place: p.id, title: title.into(), at, room: String::new(), agenda: vec![], cancelled, changes: 0, changed_at: 0, meeting: None }).unwrap().unwrap();
+        let (off, near, named, later) = (make("Kommunestyret", now(), true), make("Formannskapet", now(), false), make("kommunestyret", now() + hour, false), make("Kommunestyret", now() + 30 * hour, false));
+        let mut m = Meeting { id: "1".into(), title: "Kommunestyret".into(), began: 0, state: Some(State::Idle), agenda: vec![], item: None, files: vec![], open: true, lines: 0 };
+        let of = |id| d.plan(id).unwrap().unwrap().meeting;
+        d.take(&p, &m).unwrap(); assert_eq!(of(named), None, "it has not started");
+        m.state = Some(State::Active); let id = d.take(&p, &m).unwrap();
+        assert_eq!([of(off), of(near), of(named), of(later)], [None, None, Some(id.clone()), None]);
+        m.state = Some(State::Recess); d.take(&p, &m).unwrap(); m.state = Some(State::Active); d.take(&p, &m).unwrap(); assert_eq!(of(near), None, "one meeting is one plan");
+        d.forget(&id).unwrap(); assert_eq!(of(named), None);
+        assert!(d.set_plan(&Plan { place: p.id + 1, ..d.plan(near).unwrap().unwrap() }).unwrap().is_none() && !d.drop_plan(p.id + 1, near).unwrap(), "another municipality can't change it");
+    }
+    #[test]
+    fn a_tip_never_writes_over_what_a_clerk_has_done() {
+        let d = Db::open(Path::new(":memory:")).unwrap();
+        let (chamber, _) = d.add_place("svaledal", "Svaledal").unwrap();
+        let p = d.chamber(&chamber).unwrap().unwrap();
+        let id = d.take(&p, &Meeting { id: "1".into(), title: "M".into(), began: 0, state: Some(State::Active), agenda: vec![], item: None, files: vec![], open: true, lines: 0 }).unwrap();
+        d.add_lines(p.id, &id, 0, &[line(1), line(2)]).unwrap();
+        for _ in 0..2 { assert!(d.tip(&id, 0, "Kari", "linje én", 2).unwrap()) }
+        assert_eq!(d.tip_count(&id).unwrap(), 1, "twice is once");
+        assert_eq!(d.lines(&id, 0).unwrap()[0], line(1), "nothing changes by itself");
+        let tip = d.tips(&id).unwrap()[0].id;
+        d.correct(&id, 0, Some("linje 1!"), None).unwrap();
+        assert_eq!(d.use_tip(&id, tip, ("", "linje 1")).unwrap(), Used::Changed);
+        assert_eq!(d.use_tip(&id, tip, ("", "linje 1!")).unwrap(), Used::Yes);
+        assert_eq!((d.lines(&id, 0).unwrap()[0].text.as_str(), d.lines(&id, 0).unwrap()[0].speaker.as_str()), ("linje én", "Kari"));
+        assert_eq!(d.use_tip(&id, tip, ("Kari", "linje én")).unwrap(), Used::Gone);
+        assert!(d.tip(&id, 0, "", "a", 2).unwrap() && d.tip(&id, 0, "", "b", 2).unwrap() && !d.tip(&id, 0, "", "c", 2).unwrap());
     }
     #[test]
     fn lines_come_twice_or_out_of_turn_and_are_there_once() {
