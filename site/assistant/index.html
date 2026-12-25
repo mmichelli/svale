@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Let an assistant help – Svale</title>
-<meta name="description" content="Connect an assistant to Svale's server or to the chamber, with a key that allows only what you choose.">
+<meta name="description" content="Connect an assistant to Svale's server or to the room, with a key that allows only what you choose.">
 <link rel="canonical" href="https://svale.michelli.no/assistant/">
 <link rel="alternate" hreflang="en" href="https://svale.michelli.no/assistant/">
 <link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/assistent/">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Svale">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Let an assistant help – Svale">
-<meta property="og:description" content="Connect an assistant to Svale's server or to the chamber, with a key that allows only what you choose.">
+<meta property="og:description" content="Connect an assistant to Svale's server or to the room, with a key that allows only what you choose.">
 <meta property="og:url" content="https://svale.michelli.no/assistant/">
 <meta name="theme-color" content="#E1EBF4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)">
@@ -35,8 +35,8 @@
 <main id="main">
 <section class="page-head"><div><h1>Let an assistant help</h1><p class="lede">Svale can be run by a person, or by an assistant such as Claude with a key that allows only what you choose.</p></div><figure class="shot"><picture><source srcset="/img/app/connect-narrow-en-dark.webp?v=1" media="(max-width: 40rem) and (prefers-color-scheme: dark)" width="840" height="1500"><source srcset="/img/app/connect-narrow-en-light.webp?v=1" media="(max-width: 40rem)" width="840" height="1500"><source srcset="/img/app/connect-en-dark.webp?v=1" media="(prefers-color-scheme: dark)"><img src="/img/app/connect-en-light.webp?v=1" alt="Connecting an assistant: a name for it and a list of what it may do, with approving captions and withdrawing meetings not ticked." width="2080" height="1400"></picture></figure></section>
 <p class="job">When the timetable changes or a name is wrong in forty places, I want to ask for it in a sentence and know that the assistant can do that and nothing else.</p>
-<section class="split"><h2>On the server</h2><dl class="facts"><div><dt>A key for each helper</dt><dd>In the clerk's pages, under Connections, you give it a name and choose what it may do.</dd></div><div><dt>What it can be allowed</dt><dd>Keep the timetable, correct captions, change the look, follow a meeting and move the agenda.</dd></div><div><dt>Off until you choose it</dt><dd>Approving captions, taking out passages, withdrawing meetings and changing settings.</dd></div><div><dt>Gone at once</dt><dd>Disconnect, and the key is worth nothing from that moment.</dd></div></dl><p class="fine after">The assistant speaks the Model Context Protocol, at <code>/mcp</code> on your server. An assistant that can only sign in through a web page (OAuth) can’t be connected yet.</p></section>
-<section class="split"><h2>In the chamber</h2><dl class="facts"><div><dt>It can prepare</dt><dd>Set up the room with you, make a meeting ready, and change the agenda.</dd></div><div><dt>It can follow</dt><dd>Move to the next item during the meeting, if you want it to.</dd></div><div><dt>It can never go on air</dt><dd>It can ask the clerk to start. Only the clerk can do it.</dd></div><div><dt>Nothing in a closed session</dt><dd>While the meeting is closed, it is told nothing and can do nothing.</dd></div></dl></section>
+<section class="split"><h2>On the server</h2><dl class="facts"><div><dt>A key for each helper</dt><dd>In the admin pages, under Connections, you give it a name and choose what it may do.</dd></div><div><dt>What it can be allowed</dt><dd>Keep the timetable, correct captions, change the look, follow a meeting and move the agenda.</dd></div><div><dt>Off until you choose it</dt><dd>Approving captions, taking out passages, withdrawing meetings and changing settings.</dd></div><div><dt>Gone at once</dt><dd>Disconnect, and the key is worth nothing from that moment.</dd></div></dl><p class="fine after">The assistant speaks the Model Context Protocol, at <code>/mcp</code> on your server. An assistant that can only sign in through a web page (OAuth) can’t be connected yet.</p></section>
+<section class="split"><h2>In the room</h2><dl class="facts"><div><dt>It can prepare</dt><dd>Set up the room with you, make a meeting ready, and change the agenda.</dd></div><div><dt>It can follow</dt><dd>Move to the next item during the meeting, if you want it to.</dd></div><div><dt>It can never go on air</dt><dd>It can ask the person in the room to start. Only that person can do it.</dd></div><div><dt>Nothing in a closed session</dt><dd>While the meeting is closed, it is told nothing and can do nothing.</dd></div></dl></section>
 <section class="split"><h2>Other systems</h2><ul class="rows"><li><h3>Tell another system</h3><p>Svale can send a signed message to an address of yours, such as an n8n workflow, when something happens: <code>meeting.started</code>, <code>meeting.ended</code>, <code>agenda.item</code>, <code>transcript.segment</code>, <code>captions.approved</code>, <code>suggestion.received</code>, <code>timetable.changed</code>.</p></li><li><h3>An ordinary web API</h3><p>Everything the pages do, a program can do. It is described at <code>/v1/openapi.json</code> on your server.</p></li><li><h3>Setting it up</h3><p><a href="/llms.txt">llms.txt</a> has the setup written for an assistant to follow, with the steps only a person should do marked.</p></li></ul></section>
 
 <section class="get-it">
@@ -48,11 +48,11 @@
 <footer>
   <p class="motto">The meeting, out to everyone.</p>
   <div class="footer-lists">
-    <div><h2>What Svale is for</h2><ul><li><a href="/room/">Run the meeting, not the broadcast</a></li><li><a href="/watch/">Find the part that is about you</a></li><li><a href="/captions/">Captions that are right</a></li><li><a href="/closed-sessions/">Closed sessions stay closed</a></li><li><a href="/look/">The municipality's own pages</a></li><li><a href="/assistant/">Let an assistant help</a></li></ul></div>
+    <div><h2>What Svale is for</h2><ul><li><a href="/room/">Run the meeting, not the broadcast</a></li><li><a href="/watch/">Find the part that is about you</a></li><li><a href="/captions/">Captions that are right</a></li><li><a href="/closed-sessions/">What is closed stays closed</a></li><li><a href="/look/">Pages that look like yours</a></li><li><a href="/assistant/">Let an assistant help</a></li></ul></div>
     <div><h2>Svale</h2><ul><li><a href="/guide/">Guide</a></li><li><a href="/assistant/">Assistant</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/questions/">Questions</a></li><li><a href="/setup/">Set it up</a></li></ul></div>
     <div><h2>Its sisters</h2><ul><li><a href="https://elg.michelli.no/">Elg, for meeting notes</a></li><li><a href="https://ravn.michelli.no/">Ravn, for long transcripts</a></li></ul></div>
   </div>
-  <p class="fine">Svale is a hobby project from Norway. This site has no cookies and no tracking.</p>
+  <p class="fine">Svale is free, and made in Norway. This site has no cookies and no tracking.</p>
 </footer>
 </body>
 </html>

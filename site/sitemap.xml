@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 <url><loc>https://svale.michelli.no/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/"/></url>
 <url><loc>https://svale.michelli.no/uses/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/uses/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/bruk/"/></url>
-<url><loc>https://svale.michelli.no/room/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/room/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/salen/"/></url>
+<url><loc>https://svale.michelli.no/room/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/room/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/rommet/"/></url>
 <url><loc>https://svale.michelli.no/watch/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/watch/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/se-motet/"/></url>
 <url><loc>https://svale.michelli.no/captions/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/captions/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/teksting/"/></url>
 <url><loc>https://svale.michelli.no/closed-sessions/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/closed-sessions/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/lukket-mote/"/></url>
@@ -14,7 +14,7 @@
 <url><loc>https://svale.michelli.no/questions/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/questions/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/sporsmal/"/></url>
 <url><loc>https://svale.michelli.no/no/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/"/></url>
 <url><loc>https://svale.michelli.no/no/bruk/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/uses/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/bruk/"/></url>
-<url><loc>https://svale.michelli.no/no/salen/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/room/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/salen/"/></url>
+<url><loc>https://svale.michelli.no/no/rommet/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/room/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/rommet/"/></url>
 <url><loc>https://svale.michelli.no/no/se-motet/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/watch/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/se-motet/"/></url>
 <url><loc>https://svale.michelli.no/no/teksting/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/captions/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/teksting/"/></url>
 <url><loc>https://svale.michelli.no/no/lukket-mote/</loc><xhtml:link rel="alternate" hreflang="en" href="https://svale.michelli.no/closed-sessions/"/><xhtml:link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/lukket-mote/"/></url>

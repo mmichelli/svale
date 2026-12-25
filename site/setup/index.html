@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Set Svale up</title>
-<meta name="description" content="What you need, the server, the computer in the chamber, and how an assistant can do most of it.">
+<meta name="description" content="What you need, the server, the computer in the room, and how an assistant can do most of it.">
 <link rel="canonical" href="https://svale.michelli.no/setup/">
 <link rel="alternate" hreflang="en" href="https://svale.michelli.no/setup/">
 <link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/oppsett/">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Svale">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Set Svale up">
-<meta property="og:description" content="What you need, the server, the computer in the chamber, and how an assistant can do most of it.">
+<meta property="og:description" content="What you need, the server, the computer in the room, and how an assistant can do most of it.">
 <meta property="og:url" content="https://svale.michelli.no/setup/">
 <meta name="theme-color" content="#E1EBF4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)">
@@ -33,27 +33,28 @@
 </header>
 
 <main id="main">
-<section class="page-head plain"><div><h1>Set Svale up</h1><p class="lede">Two parts: a server, where the public watches, and the computer in the chamber. A person or an assistant can follow this.</p></div></section>
-<p class="job">Svale is not released yet, so there is nothing to download here. This is how setting it up goes from the source. Svale has not yet been run in a real council chamber.</p>
-<section class="split"><h2>What you need</h2><ul class="rows"><li><h3>A server</h3><p>A Linux computer with Docker, a name that points to it, such as <code>moter.kommune.no</code>, and TCP 80 and 443 and UDP 9001–9050 open to the internet.</p></li><li><h3>Room on the disk</h3><p>A meeting takes about 1.5 GB an hour, twice: the recordings and the finished video.</p></li><li><h3>A computer in the chamber</h3><p>Linux with GTK 4.14 and libadwaita 1.5 or later, as on Ubuntu 24.04. It needs the room's cameras and sound.</p></li></ul></section>
+<section class="page-head plain"><div><h1>Set Svale up</h1><p class="lede">Two parts: a server, where people watch, and the computer in the room. A person or an assistant can follow this.</p></div></section>
+<p class="job">When we decide to try Svale, I want it running in an afternoon, with nothing in it that only one person understands.</p>
+<section class="split"><h2>What you need</h2><div><pre tabindex="0"><code>git clone https://github.com/mmichelli/svale.git
+cd svale</code></pre><ul class="rows"><li><h3>The source</h3><p>Svale is built from its source, which is on <a href="https://github.com/mmichelli/svale">GitHub</a>. Both parts are built from the same folder.</p></li><li><h3>A server</h3><p>A Linux computer with Docker, a name that points to it, such as <code>meetings.example.org</code>, and TCP 80 and 443 and UDP 9001–9050 reachable from the room and by those who watch.</p></li><li><h3>Room on the disk</h3><p>A meeting takes about 1.5 GB an hour, twice: the recordings and the finished video.</p></li><li><h3>A computer in the room</h3><p>Linux with GTK 4.14 and libadwaita 1.5 or later, as on Ubuntu 24.04. It needs the room's cameras and sound.</p></li></ul></div></section>
 <section class="split"><h2>The server</h2><div><pre tabindex="0"><code>cd deploy
-echo "SVALE_NAME=moter.kommune.no" &gt; .env
+echo "SVALE_NAME=meetings.example.org" &gt; .env
 docker compose up -d --build
-docker compose exec svale svale-relay add svaledal "Svaledal kommune"</code></pre><ul class="rows"><li><h3>Two keys, shown once</h3><p>The last command shows them. Put them where the municipality keeps its passwords. A person should do this, not an assistant.</p></li><li><h3>The chamber key</h3><p>Goes into the window in the chamber.</p></li><li><h3>The admin key</h3><p>Opens <code>/admin</code>: the meetings, the timetable, the look of the pages and every connection.</p></li><li><h3>See that it works</h3><p><code>/healthz</code> says <code>"ok":true</code>, and <code>/svaledal</code> shows an empty archive.</p></li></ul></div></section>
-<section class="split"><h2>The computer in the chamber</h2><div><pre tabindex="0"><code>scripts/build.sh release
-packaging/linux/install.sh</code></pre><ul class="rows"><li><h3>What it does</h3><p>Puts Svale among your applications and fetches the speech model, 375 MB, once. No administrator password is needed.</p></li><li><h3>Set up the room</h3><p>Write the municipality's name, add the cameras, and choose where the sound comes from.</p></li><li><h3>The seats</h3><p>Paste microphone, name and party from a spreadsheet.</p></li><li><h3>The server</h3><p>Write the server's address and the chamber key. A person should do this.</p></li><li><h3>Practise first</h3><p>Run through a meeting. Nobody outside sees it, and nothing is kept.</p></li><li><h3>To remove it</h3><p><code>~/.local/lib/svale/uninstall.sh</code> removes the program and leaves recordings and setup.</p></li></ul></div></section>
+docker compose exec svale svale-relay add acme "Acme"</code></pre><ul class="rows"><li><h3>A short name and a full one</h3><p>The last command adds an organisation. Its pages are at <code>/acme</code>. Run it again for each further organisation on the same server.</p></li><li><h3>Two keys, shown once</h3><p>The command shows them. Put them where you keep your passwords. A person should do this, not an assistant.</p></li><li><h3>The room key</h3><p>Goes into the window in the room. The command calls it the chamber key.</p></li><li><h3>The admin key</h3><p>Opens <code>/admin</code>: the meetings, the timetable, the look of the pages and every connection.</p></li><li><h3>See that it works</h3><p><code>/healthz</code> says <code>"ok":true</code>, and <code>/acme</code> shows an empty archive.</p></li></ul></div></section>
+<section class="split"><h2>The computer in the room</h2><div><pre tabindex="0"><code>scripts/build.sh release
+packaging/linux/install.sh</code></pre><ul class="rows"><li><h3>What it does</h3><p>Puts Svale among your applications and fetches the speech model, 375 MB, once. No administrator password is needed.</p></li><li><h3>Set up the room</h3><p>Write the organisation's name, add the cameras, and choose where the sound comes from.</p></li><li><h3>The seats</h3><p>Paste microphone, name and title from a spreadsheet.</p></li><li><h3>The server</h3><p>Write the server's address and the room key. A person should do this.</p></li><li><h3>Practise first</h3><p>Run through a meeting. Nobody outside sees it, and nothing is kept.</p></li><li><h3>To remove it</h3><p><code>~/.local/lib/svale/uninstall.sh</code> removes the program and leaves recordings and setup.</p></li></ul></div></section>
 <section class="split"><h2>With an assistant</h2><div class="prose"><p>Give your assistant <a href="/llms.txt">llms.txt</a>. It has all of this as commands, and marks the steps that only a person should do: the keys.</p><p class="more-link"><a href="/assistant/">What an assistant can do afterwards</a></p></div></section>
-<section class="split"><h2>Looking after it</h2><ul class="rows"><li><h3>Save the database</h3><p><code>svale-relay backup /data/backup.db</code>, and copy the folder <code>/data/meetings</code> too.</p></li><li><h3>Hand over everything</h3><p><code>svale-relay export svaledal /data/export</code> writes every meeting as ordinary files.</p></li><li><h3>New keys</h3><p><code>svale-relay keys svaledal</code> replaces a lost key, and stops both old ones.</p></li></ul></section>
+<section class="split"><h2>Looking after it</h2><ul class="rows"><li><h3>Save the database</h3><p><code>svale-relay backup /data/backup.db</code>, and copy the folder <code>/data/meetings</code> too.</p></li><li><h3>Hand over everything</h3><p><code>svale-relay export acme /data/export</code> writes every meeting as ordinary files.</p></li><li><h3>New keys</h3><p><code>svale-relay keys acme</code> replaces a lost key, and stops both old ones.</p></li></ul></section>
 </main>
 
 <footer>
   <p class="motto">The meeting, out to everyone.</p>
   <div class="footer-lists">
-    <div><h2>What Svale is for</h2><ul><li><a href="/room/">Run the meeting, not the broadcast</a></li><li><a href="/watch/">Find the part that is about you</a></li><li><a href="/captions/">Captions that are right</a></li><li><a href="/closed-sessions/">Closed sessions stay closed</a></li><li><a href="/look/">The municipality's own pages</a></li><li><a href="/assistant/">Let an assistant help</a></li></ul></div>
+    <div><h2>What Svale is for</h2><ul><li><a href="/room/">Run the meeting, not the broadcast</a></li><li><a href="/watch/">Find the part that is about you</a></li><li><a href="/captions/">Captions that are right</a></li><li><a href="/closed-sessions/">What is closed stays closed</a></li><li><a href="/look/">Pages that look like yours</a></li><li><a href="/assistant/">Let an assistant help</a></li></ul></div>
     <div><h2>Svale</h2><ul><li><a href="/guide/">Guide</a></li><li><a href="/assistant/">Assistant</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/questions/">Questions</a></li><li><a href="/setup/">Set it up</a></li></ul></div>
     <div><h2>Its sisters</h2><ul><li><a href="https://elg.michelli.no/">Elg, for meeting notes</a></li><li><a href="https://ravn.michelli.no/">Ravn, for long transcripts</a></li></ul></div>
   </div>
-  <p class="fine">Svale is a hobby project from Norway. This site has no cookies and no tracking.</p>
+  <p class="fine">Svale is free, and made in Norway. This site has no cookies and no tracking.</p>
 </footer>
 </body>
 </html>

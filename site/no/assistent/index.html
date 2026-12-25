@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>La en assistent hjelpe til – Svale</title>
-<meta name="description" content="Koble en assistent til Svales server eller til salen, med en nøkkel som bare tillater det du velger.">
+<meta name="description" content="Koble en assistent til Svales server eller til rommet, med en nøkkel som bare tillater det du velger.">
 <link rel="canonical" href="https://svale.michelli.no/no/assistent/">
 <link rel="alternate" hreflang="en" href="https://svale.michelli.no/assistant/">
 <link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/assistent/">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Svale">
 <meta property="og:locale" content="nb_NO">
 <meta property="og:title" content="La en assistent hjelpe til – Svale">
-<meta property="og:description" content="Koble en assistent til Svales server eller til salen, med en nøkkel som bare tillater det du velger.">
+<meta property="og:description" content="Koble en assistent til Svales server eller til rommet, med en nøkkel som bare tillater det du velger.">
 <meta property="og:url" content="https://svale.michelli.no/no/assistent/">
 <meta name="theme-color" content="#E1EBF4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)">
@@ -35,8 +35,8 @@
 <main id="main">
 <section class="page-head"><div><h1>La en assistent hjelpe til</h1><p class="lede">Svale kan styres av et menneske, eller av en assistent som Claude med en nøkkel som bare tillater det du velger.</p></div><figure class="shot"><picture><source srcset="/img/app/connect-narrow-no-dark.webp?v=1" media="(max-width: 40rem) and (prefers-color-scheme: dark)" width="840" height="1500"><source srcset="/img/app/connect-narrow-no-light.webp?v=1" media="(max-width: 40rem)" width="840" height="1500"><source srcset="/img/app/connect-no-dark.webp?v=1" media="(prefers-color-scheme: dark)"><img src="/img/app/connect-no-light.webp?v=1" alt="Koble til en assistent: et navn på den og en liste over hva den får gjøre, der godkjenning av teksting og tilbaketrekking av møter ikke er krysset av." width="2080" height="1400"></picture></figure></section>
 <p class="job">Når møteplanen endres eller et navn er feil førti steder, vil jeg be om det i en setning og vite at assistenten kan det og ingenting annet.</p>
-<section class="split"><h2>På serveren</h2><dl class="facts"><div><dt>En nøkkel til hver hjelper</dt><dd>På møtesekretærens sider, under Tilkoblinger, gir du den et navn og velger hva den får gjøre.</dd></div><div><dt>Det den kan få lov til</dt><dd>Holde møteplanen, rette teksting, endre utseendet, følge et møte og flytte sakslisten.</dd></div><div><dt>Av til du velger det</dt><dd>Å godkjenne teksting, ta ut deler, trekke tilbake møter og endre innstillinger.</dd></div><div><dt>Borte med en gang</dt><dd>Koble fra, og nøkkelen er verdiløs fra det øyeblikket.</dd></div></dl><p class="fine after">Assistenten snakker Model Context Protocol, på <code>/mcp</code> på serveren deres. En assistent som bare kan logge inn gjennom en nettside (OAuth), kan ikke kobles til ennå.</p></section>
-<section class="split"><h2>I salen</h2><dl class="facts"><div><dt>Den kan forberede</dt><dd>Sette opp salen sammen med deg, gjøre et møte klart, og endre sakslisten.</dd></div><div><dt>Den kan følge med</dt><dd>Gå til neste sak under møtet, hvis du vil det.</dd></div><div><dt>Den kan aldri gå på lufta</dt><dd>Den kan be møtesekretæren om å starte. Bare møtesekretæren kan gjøre det.</dd></div><div><dt>Ingenting i et lukket møte</dt><dd>Mens møtet er lukket, får den ikke vite noe og kan ikke gjøre noe.</dd></div></dl></section>
+<section class="split"><h2>På serveren</h2><dl class="facts"><div><dt>En nøkkel til hver hjelper</dt><dd>På adminsidene, under Tilkoblinger, gir du den et navn og velger hva den får gjøre.</dd></div><div><dt>Det den kan få lov til</dt><dd>Holde møteplanen, rette teksting, endre utseendet, følge et møte og flytte agendaen.</dd></div><div><dt>Av til du velger det</dt><dd>Å godkjenne teksting, ta ut deler, trekke tilbake møter og endre innstillinger.</dd></div><div><dt>Borte med en gang</dt><dd>Koble fra, og nøkkelen er verdiløs fra det øyeblikket.</dd></div></dl><p class="fine after">Assistenten snakker Model Context Protocol, på <code>/mcp</code> på serveren deres. En assistent som bare kan logge inn gjennom en nettside (OAuth), kan ikke kobles til ennå.</p></section>
+<section class="split"><h2>I rommet</h2><dl class="facts"><div><dt>Den kan forberede</dt><dd>Sette opp rommet sammen med deg, gjøre et møte klart, og endre agendaen.</dd></div><div><dt>Den kan følge med</dt><dd>Gå til neste punkt under møtet, hvis du vil det.</dd></div><div><dt>Den kan aldri gå på lufta</dt><dd>Den kan be den som sitter i rommet, om å starte. Bare det mennesket kan gjøre det.</dd></div><div><dt>Ingenting i et lukket møte</dt><dd>Mens møtet er lukket, får den ikke vite noe og kan ikke gjøre noe.</dd></div></dl></section>
 <section class="split"><h2>Andre systemer</h2><ul class="rows"><li><h3>Si fra til et annet system</h3><p>Svale kan sende en signert melding til en adresse hos dere, for eksempel en n8n-flyt, når noe skjer: <code>meeting.started</code>, <code>meeting.ended</code>, <code>agenda.item</code>, <code>transcript.segment</code>, <code>captions.approved</code>, <code>suggestion.received</code>, <code>timetable.changed</code>.</p></li><li><h3>Et vanlig web-API</h3><p>Alt sidene gjør, kan et program gjøre. Det er beskrevet på <code>/v1/openapi.json</code> på serveren deres.</p></li><li><h3>Oppsettet</h3><p><a href="/llms.txt">llms.txt</a> har oppsettet skrevet slik at en assistent kan følge det, med stegene bare et menneske skal gjøre, merket. Den er på engelsk.</p></li></ul></section>
 
 <section class="get-it">
@@ -48,11 +48,11 @@
 <footer>
   <p class="motto">Møtet, ut til alle.</p>
   <div class="footer-lists">
-    <div><h2>Dette er Svale til</h2><ul><li><a href="/no/salen/">Led møtet, ikke sendingen</a></li><li><a href="/no/se-motet/">Finn den delen som gjelder deg</a></li><li><a href="/no/teksting/">Teksting som stemmer</a></li><li><a href="/no/lukket-mote/">Lukkede møter forblir lukket</a></li><li><a href="/no/utseende/">Kommunens egne sider</a></li><li><a href="/no/assistent/">La en assistent hjelpe til</a></li></ul></div>
+    <div><h2>Dette er Svale til</h2><ul><li><a href="/no/rommet/">Led møtet, ikke sendingen</a></li><li><a href="/no/se-motet/">Finn den delen som gjelder deg</a></li><li><a href="/no/teksting/">Teksting som stemmer</a></li><li><a href="/no/lukket-mote/">Det som er lukket, forblir lukket</a></li><li><a href="/no/utseende/">Sider som ser ut som deres</a></li><li><a href="/no/assistent/">La en assistent hjelpe til</a></li></ul></div>
     <div><h2>Svale</h2><ul><li><a href="/no/veiledning/">Veiledning</a></li><li><a href="/no/assistent/">Assistent</a></li><li><a href="/no/personvern/">Personvern</a></li><li><a href="/no/sporsmal/">Spørsmål</a></li><li><a href="/no/oppsett/">Oppsett</a></li></ul></div>
     <div><h2>Søstrene</h2><ul><li><a href="https://elg.michelli.no/no/">Elg, for møtenotater</a></li><li><a href="https://ravn.michelli.no/no/">Ravn, for lange utskrifter</a></li></ul></div>
   </div>
-  <p class="fine">Svale er et hobbyprosjekt fra Norge. Nettstedet har ingen informasjonskapsler og ingen sporing.</p>
+  <p class="fine">Svale er gratis, og laget i Norge. Nettstedet har ingen informasjonskapsler og ingen sporing.</p>
 </footer>
 </body>
 </html>
