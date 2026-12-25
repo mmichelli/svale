@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sett opp Svale</title>
+<meta name="description" content="Det du trenger, serveren, maskinen i salen, og hvordan en assistent kan gjøre det meste.">
+<link rel="canonical" href="https://svale.michelli.no/no/oppsett/">
+<link rel="alternate" hreflang="en" href="https://svale.michelli.no/setup/">
+<link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/oppsett/">
+<link rel="alternate" hreflang="x-default" href="https://svale.michelli.no/setup/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Svale">
+<meta property="og:locale" content="nb_NO">
+<meta property="og:title" content="Sett opp Svale">
+<meta property="og:description" content="Det du trenger, serveren, maskinen i salen, og hvordan en assistent kan gjøre det meste.">
+<meta property="og:url" content="https://svale.michelli.no/no/oppsett/">
+<meta name="theme-color" content="#E1EBF4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/img/svale-mark.svg?v=1" type="image/svg+xml">
+<link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=1">
+</head>
+<body>
+<a class="skip" href="#main">Til innholdet</a>
+<header class="bar">
+  <a class="brand" href="/no/"><img src="/img/svale-mark.svg?v=1" alt="" width="42" height="42"><span>Svale</span></a>
+  <nav aria-label="Sider">
+    <a href="/no/bruk/">Bruk</a><a href="/no/veiledning/">Veiledning</a><a href="/no/assistent/">Assistent</a><a href="/no/personvern/">Personvern</a><a href="/no/sporsmal/">Spørsmål</a>
+    <a class="lang-switch" href="/setup/" hreflang="en" lang="en"><img class="flag" src="/img/flag-gb.svg" alt="" width="22" height="16">English</a>
+    <a class="nav-get" href="/no/oppsett/" aria-current="page">Sett opp</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="page-head plain"><div><h1>Sett opp Svale</h1><p class="lede">To deler: en server, der publikum ser på, og maskinen i salen. Et menneske eller en assistent kan følge dette.</p></div></section>
+<p class="job">Svale er ikke utgitt ennå, så her er det ingenting å laste ned. Slik går oppsettet fra kildekoden. Svale er ikke kjørt i en ekte kommunestyresal ennå.</p>
+<section class="split"><h2>Det du trenger</h2><ul class="rows"><li><h3>En server</h3><p>En Linux-maskin med Docker, et navn som peker til den, for eksempel <code>moter.kommune.no</code>, og TCP 80 og 443 og UDP 9001–9050 åpne mot internett.</p></li><li><h3>Plass på disken</h3><p>Et møte tar omtrent 1,5 GB i timen, to ganger: opptakene og den ferdige videoen.</p></li><li><h3>En maskin i salen</h3><p>Linux med GTK 4.14 og libadwaita 1.5 eller nyere, som på Ubuntu 24.04. Den trenger kameraene og lyden fra salen.</p></li></ul></section>
+<section class="split"><h2>Serveren</h2><div><pre tabindex="0"><code>cd deploy
+echo "SVALE_NAME=moter.kommune.no" &gt; .env
+docker compose up -d --build
+docker compose exec svale svale-relay add svaledal "Svaledal kommune"</code></pre><ul class="rows"><li><h3>To nøkler, vist én gang</h3><p>Den siste kommandoen viser dem. Legg dem der kommunen oppbevarer passordene sine. Dette skal et menneske gjøre, ikke en assistent.</p></li><li><h3>Salnøkkelen</h3><p>Skal inn i vinduet i salen.</p></li><li><h3>Adminnøkkelen</h3><p>Åpner <code>/admin</code>: møtene, møteplanen, utseendet på sidene og alle tilkoblinger.</p></li><li><h3>Se at det virker</h3><p><code>/healthz</code> sier <code>"ok":true</code>, og <code>/svaledal</code> viser et tomt arkiv.</p></li></ul></div></section>
+<section class="split"><h2>Maskinen i salen</h2><div><pre tabindex="0"><code>scripts/build.sh release
+packaging/linux/install.sh</code></pre><ul class="rows"><li><h3>Det den gjør</h3><p>Legger Svale blant programmene og henter talemodellen, 375 MB, én gang. Du trenger ikke administratorpassord.</p></li><li><h3>Sett opp salen</h3><p>Skriv kommunens navn, legg til kameraene, og velg hvor lyden kommer fra.</p></li><li><h3>Plassene</h3><p>Lim inn mikrofon, navn og parti fra et regneark.</p></li><li><h3>Serveren</h3><p>Skriv adressen til serveren og salnøkkelen. Dette skal et menneske gjøre.</p></li><li><h3>Øv først</h3><p>Kjør gjennom et møte. Ingen utenfor ser det, og ingenting blir tatt vare på.</p></li><li><h3>For å fjerne det</h3><p><code>~/.local/lib/svale/uninstall.sh</code> fjerner programmet og lar opptak og oppsett stå.</p></li></ul></div></section>
+<section class="split"><h2>Med en assistent</h2><div class="prose"><p>Gi assistenten <a href="/llms.txt">llms.txt</a>. Den har alt dette som kommandoer, og merker stegene bare et menneske skal gjøre: nøklene. Den er på engelsk.</p><p class="more-link"><a href="/no/assistent/">Det en assistent kan gjøre etterpå</a></p></div></section>
+<section class="split"><h2>Å passe på det</h2><ul class="rows"><li><h3>Ta vare på databasen</h3><p><code>svale-relay backup /data/backup.db</code>, og kopier mappen <code>/data/meetings</code> også.</p></li><li><h3>Lever ut alt</h3><p><code>svale-relay export svaledal /data/export</code> skriver hvert møte som vanlige filer.</p></li><li><h3>Nye nøkler</h3><p><code>svale-relay keys svaledal</code> erstatter en mistet nøkkel, og stopper begge de gamle.</p></li></ul></section>
+</main>
+
+<footer>
+  <p class="motto">Møtet, ut til alle.</p>
+  <div class="footer-lists">
+    <div><h2>Dette er Svale til</h2><ul><li><a href="/no/salen/">Led møtet, ikke sendingen</a></li><li><a href="/no/se-motet/">Finn den delen som gjelder deg</a></li><li><a href="/no/teksting/">Teksting som stemmer</a></li><li><a href="/no/lukket-mote/">Lukkede møter forblir lukket</a></li><li><a href="/no/utseende/">Kommunens egne sider</a></li><li><a href="/no/assistent/">La en assistent hjelpe til</a></li></ul></div>
+    <div><h2>Svale</h2><ul><li><a href="/no/veiledning/">Veiledning</a></li><li><a href="/no/assistent/">Assistent</a></li><li><a href="/no/personvern/">Personvern</a></li><li><a href="/no/sporsmal/">Spørsmål</a></li><li><a href="/no/oppsett/">Oppsett</a></li></ul></div>
+    <div><h2>Søstrene</h2><ul><li><a href="https://elg.michelli.no/no/">Elg, for møtenotater</a></li><li><a href="https://ravn.michelli.no/no/">Ravn, for lange utskrifter</a></li></ul></div>
+  </div>
+  <p class="fine">Svale er et hobbyprosjekt fra Norge. Nettstedet har ingen informasjonskapsler og ingen sporing.</p>
+</footer>
+</body>
+</html>

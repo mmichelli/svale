@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the council chamber used in Svale's own pictures.  Usage: design/chamber.py > site/img/chamber.svg"""
+"""Draws the council chamber that Svale films in its own pictures; scripts/site-pictures.py runs it.  Usage: design/chamber.py > chamber.svg"""
 o=[]; a=o.append
 a('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#C48A55"/>')
 for x in range(0,1280,40): a(f'<path fill="#{"B87D49" if x%80 else "CB935F"}" d="M{x} 0h36v430h-36z"/>')

@@ -1,0 +1,169 @@
+/* Svale's site: the sister sites' shapes and scale, in the swallow's own colours and typeface.
+   The colours are the app's and the public pages': a pale sky, ink, and one blue. */
+
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 700; font-display: swap; src: url(fonts/schibsted-grotesk.woff2) format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 700; font-display: swap; src: url(fonts/schibsted-grotesk-ext.woff2) format("woff2"); unicode-range: U+0100-02AF, U+1E00-1EFF; }
+
+:root {
+  --sky: #E1EBF4; --paper: #FFFFFF; --mist: #CFDEED;
+  --ink: #131C2B; --muted: #45536A; --line: #B7C6D8;
+  --night: #172A52; --on-night: #EEF3F9;
+  --blue: #1F4DA1; --blue-wash: #C3DAEF;
+  --meadow: #D9E8CD; --meadow-ink: #18251A; --bg-meadow: url(img/bg-meadow.svg);
+  --face: "Schibsted Grotesk", system-ui, sans-serif;
+  --measure: 34rem; --wide: min(76rem, 100% - 3rem);
+  --scenery: max(100%, clamp(135.7rem, 242.3vw, 205.7rem)) auto;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: #111827; --paper: #1C2739; --mist: #28354A;
+    --ink: #EEF3F9; --muted: #AEBBCB; --line: #35435A;
+    --night: #172A52;
+    --blue: #A9C1F0; --blue-wash: #28354A;
+    --meadow: #1E2F2A; --meadow-ink: #E3EDE0; --bg-meadow: url(img/bg-meadow-dusk.svg);
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: clip; margin: 0; background: var(--sky); color: var(--ink); font: 400 1.0625rem/1.6 var(--face); }
+main, .bar, footer { width: var(--wide); margin-inline: auto; }
+a { color: var(--blue); text-underline-offset: .18em; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+h1, h2, h3 { font-weight: 700; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.6rem, 5.4vw, 4.5rem); line-height: 1; letter-spacing: -.035em; }
+h2 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.08; letter-spacing: -.03em; }
+h3 { font-size: 1.2rem; line-height: 1.25; letter-spacing: -.01em; }
+p { margin: 0 0 1em; }
+ul, ol, dl, dd, figure { margin: 0; padding: 0; list-style: none; }
+.fine { color: var(--muted); font-size: .9rem; line-height: 1.5; }
+code { font-size: .9em; background: var(--mist); padding: .05em .3em; border-radius: 4px; overflow-wrap: anywhere; }
+kbd { font: 600 .8em/1 var(--face); color: var(--ink); background: var(--paper); padding: .2em .5em; border-radius: 6px; box-shadow: 0 0 0 1px var(--line), 0 2px 0 var(--line); white-space: nowrap; }
+.skip { position: absolute; left: 1rem; top: -4rem; background: var(--paper); padding: .6rem 1rem; z-index: 1; }
+.skip:focus { top: 1rem; }
+
+/* The bar */
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: 1.1rem; }
+.brand { display: flex; align-items: center; gap: .6rem; color: var(--ink); text-decoration: none; font: 700 1.4rem var(--face); letter-spacing: -.02em; }
+.bar nav { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.bar nav a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: .94rem; padding: .45rem .8rem; border-radius: 999px; }
+.bar nav a:hover { background: var(--mist); }
+.bar nav a[aria-current] { background: var(--blue-wash); }
+.bar nav .nav-get { background: var(--ink); color: var(--sky); margin-left: .4rem; }
+.bar nav .nav-get:hover, .bar nav .nav-get[aria-current], .button:hover { background: var(--blue); color: var(--sky); }
+.lang-switch { display: inline-flex; align-items: center; gap: .45rem; }
+.flag { width: 1.2rem; height: auto; border-radius: 3px; box-shadow: 0 0 0 1px rgb(0 0 0 / .12); }
+@media (max-width: 52rem) {
+  .bar { position: relative; width: 100%; padding: .9rem 1.5rem .6rem; gap: .4rem; }
+  .bar nav { width: 100%; gap: 0; }
+  .bar nav a { padding-inline: .55rem; }
+  .bar nav a:first-child { margin-left: -.55rem; }
+  .bar nav .nav-get { position: absolute; top: 1rem; right: 1.5rem; padding-inline: 1rem; }
+  .bar nav .lang-switch { margin-left: auto; margin-right: -.55rem; }
+}
+
+.button { display: inline-block; background: var(--ink); color: var(--sky); font: 600 1rem var(--face); text-decoration: none; padding: .9rem 1.5rem; border-radius: 999px; transition: background-color .2s; }
+
+/* The opening: the words beside one picture. */
+.hero, .page-head { padding-block: clamp(1rem, 2.5vw, 2rem) clamp(2rem, 4vw, 3.5rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 2.5rem clamp(2rem, 4vw, 4rem); align-items: center; }
+.page-head h1 { font-size: clamp(2.4rem, 4.6vw, 3.8rem); line-height: 1.03; }
+.page-head.plain { display: block; padding-block: clamp(2.5rem, 6vw, 5rem) 1rem; }
+.page-head.plain h1 { max-width: 17em; }
+.lede { font-size: 1.2rem; line-height: 1.55; color: var(--muted); max-width: 32rem; margin: 1.5rem 0 0; }
+.page-head.plain .lede { max-width: 38rem; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.4rem; margin: 2rem 0 0; font-weight: 600; }
+.hero .fine { margin: 1.4rem 0 0; max-width: 30rem; }
+.scene img { display: block; width: 100%; height: auto; border-radius: 28px; background: var(--mist); }
+
+/* The job, in the words of the one who has it. */
+.job { max-width: 46rem; margin: 0 0 1rem; padding: 1.4rem 1.6rem; background: var(--paper); border-radius: 22px; font-size: 1.15rem; line-height: 1.5; }
+
+/* Svale itself, in real pictures of it. */
+.shot img { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 0 0 1px var(--line); background: var(--mist); }
+.scene img, .shot img { color: var(--muted); font-size: 1rem; }
+.watch { padding-block: clamp(2.5rem, 5vw, 4rem); }
+.quote { font-weight: 600; font-size: clamp(1.4rem, 2.6vw, 2rem); line-height: 1.25; letter-spacing: -.02em; text-align: center; margin: 0 auto 2rem; max-width: 30ch; }
+.watch .shot { max-width: 62rem; margin-inline: auto; }
+.caption { text-align: center; margin: 1rem 0 0; }
+
+/* A heading on the left, the details beside it. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 2rem clamp(2rem, 5vw, 5rem); align-items: start; padding-block: clamp(2.5rem, 5vw, 4.5rem); }
+.split + .split { border-top: 1px solid var(--line); }
+.split > :not(h2) { grid-column: 2; }
+.split .shot { margin-top: .5rem; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 2.4rem 3rem; }
+.facts dt { font-weight: 700; font-size: 1.2rem; line-height: 1.25; letter-spacing: -.01em; margin: 0 0 .5rem; }
+.facts dd, .rows p, .prose p { color: var(--muted); margin: 0; }
+.prose p + p { margin-top: 1em; }
+.prose { max-width: 40rem; }
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: .5rem clamp(1.5rem, 3vw, 3rem); padding-block: 1.4rem; border-top: 1px solid var(--line); }
+.rows li:first-child { border-top: 0; padding-top: 0; }
+.rows li > :not(h3) { grid-column: 2; }
+.after { margin: 1rem 0 0; }
+
+.entry { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 2.5rem clamp(2rem, 5vw, 4.5rem); align-items: center; padding-block: clamp(3.5rem, 6.5vw, 5.5rem); }
+.entry h2 { margin-bottom: 1.2rem; }
+.entry p { max-width: var(--measure); font-size: 1.1rem; }
+.entry.flip > :first-child { order: 2; }
+.more-link { margin: 1.4rem 0 0; font-weight: 600; }
+
+/* Bands across the page.  The scenery is along the bottom, and the words stand on plain sky. */
+.band, .get-it { margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
+.night, .get-it { background: var(--night) url(img/bg-fjord.svg) center bottom / var(--scenery) no-repeat; color: var(--on-night); }
+.night { padding-block: clamp(3.5rem, 6vw, 5rem) clamp(7rem, 13vw, 12rem); margin-block: 2rem; }
+.night .entry { padding-block: 0; }
+.night a { color: inherit; }
+.night a:focus-visible { outline-color: var(--on-night); }
+.meadow { background: var(--meadow) var(--bg-meadow) center bottom / var(--scenery) no-repeat; color: var(--meadow-ink); padding-bottom: clamp(3rem, 6vw, 6rem); }
+.meadow a { color: inherit; }
+.get-it { text-align: center; padding-block: clamp(4.5rem, 9vw, 8rem) clamp(9rem, 16vw, 15rem); margin-top: clamp(2.5rem, 5vw, 4.5rem); }
+.get-it h2 { font-size: clamp(2.2rem, 4.5vw, 3.4rem); max-width: 18em; margin: 0 auto 1.8rem; }
+.get-it p { margin: 0; }
+.get-it .button { background: var(--on-night); color: var(--night); }
+.get-it .button:hover { background: #C3DAEF; color: var(--night); }
+.get-it a:focus-visible { outline-color: var(--on-night); }
+
+/* The jobs, each a way in. */
+.jobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; padding-block: 1rem 2rem; }
+.jobs a { display: block; height: 100%; background: var(--paper); color: var(--ink); text-decoration: none; border-radius: 22px; padding: 1.5rem; box-shadow: 0 0 0 1px var(--line); }
+.jobs a:hover { box-shadow: 0 0 0 2px var(--blue); }
+.jobs h2 { font-size: 1.4rem; margin-bottom: .6rem; }
+.jobs p { margin: 0; color: var(--muted); }
+
+/* The guide: one step under the other. */
+.step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); gap: 1.6rem clamp(2rem, 4vw, 3.6rem); align-items: start; padding-block: clamp(2.4rem, 4.5vw, 4rem); border-top: 1px solid var(--line); scroll-margin-top: 1rem; }
+.step > .shot { grid-column: 1 / -1; }
+.does { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 2rem 2.2rem; }
+.does h3 { margin: 0 0 .35rem; }
+.does p { color: var(--muted); margin: 0; }
+.does b, .rows b, .facts b { color: var(--ink); font-weight: 600; }
+.keys { columns: 2; column-gap: 3rem; margin-bottom: 1.2rem; }
+.keys div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-block: .6rem; border-bottom: 1px solid var(--line); break-inside: avoid; }
+.keys dd { text-align: right; }
+
+pre { margin: .3rem 0 .8rem; padding: .9rem 1.1rem; background: var(--mist); border-radius: 12px; overflow-x: auto; line-height: 1.6; }
+pre:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+p code { white-space: nowrap; }
+pre code { background: none; padding: 0; overflow-wrap: normal; }
+
+footer { padding-block: 3rem 3.5rem; }
+.motto { font-weight: 700; font-size: 1.5rem; letter-spacing: -.02em; }
+.footer-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1.5rem 3rem; margin-top: 1.5rem; }
+.footer-lists h2 { font-size: 1rem; letter-spacing: 0; margin-bottom: .6rem; color: var(--muted); font-weight: 600; }
+.footer-lists li { margin-bottom: .35rem; }
+.footer-lists a { color: var(--ink); text-decoration: none; font-weight: 600; }
+.footer-lists a:hover { color: var(--blue); text-decoration: underline; }
+footer .fine { margin: 2rem 0 0; }
+
+@media (max-width: 60rem) {
+  .hero, .page-head, .split, .entry, .step { grid-template-columns: minmax(0, 1fr); }
+  .split > :not(h2) { grid-column: 1; }
+  .entry.flip > :first-child { order: 0; }
+}
+@media (max-width: 44rem) {
+  .rows li { grid-template-columns: minmax(0, 1fr); }
+  .rows li > :not(h3) { grid-column: 1; }
+  .keys { columns: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

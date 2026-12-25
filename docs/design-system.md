@@ -182,7 +182,9 @@ own. Those words are still set in the computer's own typeface.
 The agenda is what the clerk works with, and has most of the room. The picture,
 the sound and the captions stand beside it to be glanced at. Up to 960 px wide,
 which is half a screen, the picture goes and the rest stands in one column, so
-that the window can be kept beside the minutes. The least is 640 by 600.
+that the window can be kept beside the minutes. The bar then has two rows, what
+the room does above and the next item below, so that the item's name can be
+read. The least is 640 by 600.
 
 A change of item can be taken back for ten seconds, beside the heading and with
 Ctrl+Z. What is said for a moment never covers the bar.
@@ -229,3 +231,31 @@ Code. *Change the shortcuts* opens it, and a saved change works at once:
 Later lines win. A `-` before a command lets go of that key. A key is one key,
 or two after each other. A letter alone is for typing. If a line is wrong,
 Svale says which, and the rest still works.
+
+## The website
+
+The site in `site/` is written by `web/build.py`: every page in English and
+Norwegian from one description, with the sister sites' shapes and Svale's own
+colours and typeface. Several pages, one for each thing Svale is for, and no
+single long page. Only what has been tried is said to work, and what has not been
+tried is said so in the same place. No cookies and nothing fetched from elsewhere.
+
+**The swallow** is one character, drawn by `web/draw.py`, and the same in every
+picture: turned three quarters, two dark eyes each with a white light, chestnut
+on the forehead and the throat with a short dark bill between them, a dark band
+across the breast, a cream belly, and a forked tail with white spots. Its head
+runs on into its back and its bill points where it looks. At work it wears navy
+headphones.
+
+**Scenes** show the swallow doing the page's job in a nearly empty council
+chamber: a panelled wall, a pale floor, one window on the fjord, a clock, the
+chair's desk, a camera and a stool. Flat shapes, no outlines, fine detail only in
+the few things that are there. No humans, no text, nobody looks at the viewer.
+Evening is only a colour: the same room with a darker wall, and the bird as clear
+as by day. Every scene is described in words for those who cannot see it.
+
+**Pictures of Svale** are taken from the real programs by
+`scripts/site-pictures.py`, never drawn: the window in the chamber and the
+server's pages, in both languages, light and dark, wide and as narrow as a phone.
+They film a drawn chamber, and the meetings and people are made up; the page
+says so.

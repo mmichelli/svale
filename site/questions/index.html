@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questions about Svale</title>
+<meta name="description" content="Is it ready, what does it need, how many can watch, and what happens when the line goes down.">
+<link rel="canonical" href="https://svale.michelli.no/questions/">
+<link rel="alternate" hreflang="en" href="https://svale.michelli.no/questions/">
+<link rel="alternate" hreflang="nb" href="https://svale.michelli.no/no/sporsmal/">
+<link rel="alternate" hreflang="x-default" href="https://svale.michelli.no/questions/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Svale">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Questions about Svale">
+<meta property="og:description" content="Is it ready, what does it need, how many can watch, and what happens when the line goes down.">
+<meta property="og:url" content="https://svale.michelli.no/questions/">
+<meta name="theme-color" content="#E1EBF4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/img/svale-mark.svg?v=1" type="image/svg+xml">
+<link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=1">
+</head>
+<body>
+<a class="skip" href="#main">To the text</a>
+<header class="bar">
+  <a class="brand" href="/"><img src="/img/svale-mark.svg?v=1" alt="" width="42" height="42"><span>Svale</span></a>
+  <nav aria-label="Pages">
+    <a href="/uses/">What it's for</a><a href="/guide/">Guide</a><a href="/assistant/">Assistant</a><a href="/privacy/">Privacy</a><a href="/questions/" aria-current="page">Questions</a>
+    <a class="lang-switch" href="/no/sporsmal/" hreflang="nb" lang="nb"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
+    <a class="nav-get" href="/setup/">Set it up</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="page-head plain"><div><h1>Questions</h1><p class="lede">The things people ask first.</p></div></section>
+<section class="split"><h2>Is it for us?</h2><ul class="rows"><li><h3>Is it ready to use?</h3><p>Not for a real meeting yet. The programs are built and tested against each other, but svale has not yet been run in a real council chamber.</p></li><li><h3>What does it cost?</h3><p>Nothing. You need a server and a computer in the chamber.</p></li><li><h3>Who makes it?</h3><p>It is a hobby project from Norway, a sister of <a href="https://elg.michelli.no/">Elg</a> and <a href="https://ravn.michelli.no/">Ravn</a>.</p></li><li><h3>Does it use a cloud service?</h3><p>No. Speech is turned into text in the chamber, and the video is on your own server.</p></li></ul></section>
+<section class="split"><h2>In the chamber</h2><ul class="rows"><li><h3>Which cameras?</h3><p>Cameras the computer sees as its own, and network cameras that send RTSP. A camera that takes VISCA over the network can be turned. None has been tried on real equipment yet.</p></li><li><h3>Which languages?</h3><p>The captions are for Norwegian. The window is in Norwegian or English, and the public pages in Bokmål, Nynorsk and English.</p></li><li><h3>What if the line to the server goes down?</h3><p>The meeting goes on and is recorded in the chamber. Those who watch live lose the picture until the line is back, and the recording is complete afterwards. A test kills the server in the middle of a meeting to see this.</p></li><li><h3>What if the power goes?</h3><p>We have not tried it.</p></li><li><h3>Do I have to remember the keys?</h3><p>No. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> shows everything Svale can do, with the key beside it, and the three that matter are written in the window.</p></li></ul></section>
+<section class="split"><h2>For those who watch</h2><ul class="rows"><li><h3>Do people need an app?</h3><p>No. It is a web page, and it works on a phone.</p></li><li><h3>How many can watch at once?</h3><p>In our test one computer served 5,000 viewers of a small, light picture. A real picture is about 3 Mbit/s, so it is the line that limits: 300 viewers need 1 Gbit/s. For more, put a cache in front.</p></li><li><h3>How far behind is it?</h3><p>A few seconds. We have not measured it outside our own network.</p></li><li><h3>Can we leave out the recordings?</h3><p>Yes. Then people can only watch live.</p></li></ul></section>
+<section class="split"><h2>Later</h2><ul class="rows"><li><h3>Can we move away from it?</h3><p>Yes. One command writes every meeting as video, captions and text in ordinary files.</p></li><li><h3>Who can change things?</h3><p>Whoever has the admin key, and helpers with keys that allow only what you chose.</p></li></ul></section>
+
+<section class="get-it">
+  <h2>Try it with a practice meeting</h2>
+  <p><a class="button" href="/setup/">Set Svale up</a></p>
+</section>
+</main>
+
+<footer>
+  <p class="motto">The meeting, out to everyone.</p>
+  <div class="footer-lists">
+    <div><h2>What Svale is for</h2><ul><li><a href="/room/">Run the meeting, not the broadcast</a></li><li><a href="/watch/">Find the part that is about you</a></li><li><a href="/captions/">Captions that are right</a></li><li><a href="/closed-sessions/">Closed sessions stay closed</a></li><li><a href="/look/">The municipality's own pages</a></li><li><a href="/assistant/">Let an assistant help</a></li></ul></div>
+    <div><h2>Svale</h2><ul><li><a href="/guide/">Guide</a></li><li><a href="/assistant/">Assistant</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/questions/">Questions</a></li><li><a href="/setup/">Set it up</a></li></ul></div>
+    <div><h2>Its sisters</h2><ul><li><a href="https://elg.michelli.no/">Elg, for meeting notes</a></li><li><a href="https://ravn.michelli.no/">Ravn, for long transcripts</a></li></ul></div>
+  </div>
+  <p class="fine">Svale is a hobby project from Norway. This site has no cookies and no tracking.</p>
+</footer>
+</body>
+</html>
