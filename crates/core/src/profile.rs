@@ -84,13 +84,17 @@ impl Profile {
     /// The profile in `folder`, or everything that is wrong with it.
     pub fn read(folder: &Path) -> Result<Profile, Vec<Problem>> {
         let one = |fix: String| vec![Problem { at: FILE.into(), fix }];
+        if !folder.join(FILE).exists() { return Err(vec![Problem { at: String::new(), fix: "The room is not set up yet.".into() }]) }
         let text = std::fs::read_to_string(folder.join(FILE)).map_err(|e| one(format!("{} can't be read: {e}.", folder.join(FILE).display())))?;
         let profile: Profile = toml::from_str(&text).map_err(|e| one(e.to_string().trim().to_string()))?;
         let wrong = profile.wrong(folder);
         if wrong.is_empty() { Ok(profile) } else { Err(wrong) }
     }
 
-    fn wrong(&self, folder: &Path) -> Vec<Problem> {
+    /// The profile as its file holds it.
+    pub fn text(&self) -> String { toml::to_string(self).unwrap_or_default() }
+
+    pub fn wrong(&self, folder: &Path) -> Vec<Problem> {
         let mut all = Vec::new();
         let mut say = |at: String, fix: String| all.push(Problem { at, fix });
         if self.name.trim().is_empty() { say("name".into(), "Write the municipality's name.".into()) }
@@ -137,6 +141,24 @@ impl Profile {
     pub fn seat(&self, mic: &str) -> Option<&Seat> { self.seats.iter().find(|s| s.mic_id == mic) }
 }
 
+/// The seats of a list pasted from a spreadsheet or typed: microphone, name and
+/// party on a line, with tabs, semicolons or commas between.  Without
+/// microphones they are counted from 1.  A seat that was there keeps its camera.
+pub fn seats(list: &str, old: &[Seat]) -> Vec<Seat> {
+    let mut all: Vec<Seat> = Vec::new();
+    for line in list.lines().filter(|l| !l.trim().is_empty()) {
+        let by = ['\t', ';', ','].into_iter().find(|c| line.contains(*c)).unwrap_or('\t');
+        let mut parts: Vec<&str> = line.split(by).map(str::trim).collect();
+        let numbered = parts.len() > 2 || parts.len() == 2 && parts[0].chars().all(|c| c.is_ascii_digit());
+        let mic = if numbered { parts.remove(0).to_string() } else { (1..).map(|n: usize| n.to_string()).find(|n| all.iter().all(|s| s.mic_id != *n)).unwrap_or_default() };
+        let mut seat = old.iter().find(|s| s.mic_id == mic).cloned().unwrap_or(Seat { mic_id: mic, speaker_name: String::new(), title_or_party: String::new(), ptz_camera_id: None, ptz_preset_id: None, gain_offset_db: 0.0 });
+        seat.speaker_name = parts.first().copied().unwrap_or_default().into();
+        seat.title_or_party = parts.get(1).copied().unwrap_or_default().into();
+        all.push(seat);
+    }
+    all
+}
+
 /// The banner for one speaker.  Names are text, never markup.
 pub fn lower_third(svg: &str, name: &str, title: &str) -> String {
     let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;");
@@ -173,6 +195,21 @@ mod tests {
     fn a_misspelt_setting_is_not_passed_over() {
         let wrong = read("name = \"X\"\n[rules]\nwide_shot_ms = 1\n").unwrap_err();
         assert!(wrong[0].fix.contains("wide_shot_ms"), "{wrong:?}");
+    }
+
+    #[test]
+    fn what_is_written_reads_the_same() {
+        let p = read("name = \"X\"\nsound = \"test\"\n[rules]\nwide_shot_fallback_ms = 9000\n[[camera]]\nid = \"a\"\nsource = \"test\"\nwide_preset = 1\n[[seat]]\nmic_id = \"1\"\nspeaker_name = \"Kari \\\"K\\\" Å\"\nptz_camera_id = \"a\"\ngain_offset_db = 2.5\n").unwrap();
+        assert_eq!(read(&p.text()).unwrap(), p);
+    }
+
+    #[test]
+    fn a_pasted_list_becomes_seats() {
+        let old = [Seat { mic_id: "2".into(), speaker_name: "Old".into(), title_or_party: "H".into(), ptz_camera_id: Some("a".into()), ptz_preset_id: Some(4), gain_offset_db: 1.0 }];
+        let short = |t: &str| seats(t, &old).into_iter().map(|s| format!("{}|{}|{}|{:?}", s.mic_id, s.speaker_name, s.title_or_party, s.ptz_preset_id)).collect::<Vec<_>>();
+        assert_eq!(short("1\tKari Nordmann\tOrdfører\n\n2\tOla, den yngre\tAp"), ["1|Kari Nordmann|Ordfører|None", "2|Ola, den yngre|Ap|Some(4)"]);
+        assert_eq!(short("Kari; H\nOla"), ["1|Kari|H|None", "2|Ola||Some(4)"]);
+        assert_eq!(short("7, Kari"), ["7|Kari||None"]);
     }
 
     #[test]

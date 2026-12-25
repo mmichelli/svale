@@ -3,7 +3,7 @@
 
     source scripts/dev-env.sh; scripts/build.sh && tests/window.py FOLDER_FOR_PICTURES
 """
-import os, subprocess, sys, tempfile, time
+import os, signal, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import station
 from station import BIN, Station
@@ -20,15 +20,36 @@ class Screen:
         self.env["WAYLAND_DISPLAY"] = found[0]
     def shot(self, file): subprocess.run(["grim", file], env=self.env, check=True)
     def close(self): self.p.terminate(); self.p.wait()
-def main(out):
-    d = tempfile.mkdtemp(); s = Station(d, PROFILE); c = s.c; screen = Screen(d); w = None
+def window(d, screen, *more): return subprocess.Popen(["dbus-run-session", "--", f"{BIN}/svale", "--data", d, *more], env=screen.env, stderr=open(f"{d}/window.err", "a"), start_new_session=True)
+def shut(w): os.killpg(w.pid, signal.SIGTERM); w.wait()
+def meeting(out, d, s, screen):
+    """The window through a meeting and a practice."""
+    c = s.c; w = window(d, screen); time.sleep(4); screen.shot(f"{out}/w1.png")
+    c.ask("new", title="Kommunestyret", agenda=AGENDA); c.at("idle"); c.until("a picture", lambda x: x["cameras"].get("a")); time.sleep(2); screen.shot(f"{out}/w2.png")
+    c.go("active"); c.ask("item", to=2); c.ask("speaker", mic="1"); time.sleep(6); screen.shot(f"{out}/w3.png"); time.sleep(4); screen.shot(f"{out}/w3b.png"); c.go("recess"); time.sleep(1); screen.shot(f"{out}/w4.png")
+    c.ask("go", to="ended"); c.at("ended"); c.ask("new", title="Øvelse", practice=True, agenda=["Den første saken"]); c.at("idle"); c.go("active"); time.sleep(2); screen.shot(f"{out}/w5.png"); return [w]
+def setup(out, d, s, screen):
+    """Every page of the setup."""
+    all = []
+    for at in ("room", "seats", "server"): w = window(d, screen, "--setup", at); time.sleep(3); screen.shot(f"{out}/s-{at}.png"); assert w.poll() is None, at; shut(w); time.sleep(.5)
+    return all
+def first(out, d, s, screen):
+    """Before anything is set up."""
+    w = window(d, screen); time.sleep(4); screen.shot(f"{out}/first.png"); return [w]
+def run(out, f, profile):
+    d = tempfile.mkdtemp(); s = Station(d, profile); screen = Screen(d); all = []
     try:
-        w = subprocess.Popen(["dbus-run-session", "--", f"{BIN}/svale", "--data", d], env=screen.env, stderr=open(f"{d}/window.err", "w")); time.sleep(4); screen.shot(f"{out}/w1.png")
-        c.ask("new", title="Kommunestyret", agenda=AGENDA); c.at("idle"); c.until("a picture", lambda x: x["cameras"].get("a")); time.sleep(2); screen.shot(f"{out}/w2.png")
-        c.go("active"); c.ask("item", to=2); c.ask("speaker", mic="1"); time.sleep(6); screen.shot(f"{out}/w3.png")
-        time.sleep(4); screen.shot(f"{out}/w3b.png"); c.go("recess"); time.sleep(1); screen.shot(f"{out}/w4.png");
-        c.ask("go", to="ended"); c.at("ended"); c.ask("new", title="Øvelse", practice=True, agenda=["Den første saken"]); c.at("idle"); c.go("active"); time.sleep(2); screen.shot(f"{out}/w5.png"); assert w.poll() is None, "the window died"
+        all = f(out, d, s, screen); assert all or f is setup
+        for w in all: assert w.poll() is None, "the window died"
+        said = [l for l in open(f"{d}/window.err") if "CRITICAL" in l or "Gtk-WARNING" in l or "panicked" in l]; assert not said, said[:5]
+        print("ok    ", f.__name__)
     finally:
-        if w: w.terminate(); w.wait()
-        screen.close(); s.p.terminate(); s.p.wait(); print(open(f"{d}/window.err").read()[-1500:])
-if __name__ == "__main__": main(sys.argv[1])
+        for w in all: shut(w)
+        screen.close(); s.p.terminate(); s.p.wait()
+if __name__ == "__main__":
+    os.makedirs(sys.argv[1], exist_ok=True); bad = 0
+    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE)):
+        if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
+            try: run(sys.argv[1], f, p)
+            except Exception as e: bad = 1; print("FAILED", f.__name__, "-", repr(e)[:900])
+    sys.exit(bad)

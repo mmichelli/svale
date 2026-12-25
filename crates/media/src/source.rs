@@ -84,6 +84,7 @@ fn element(from: &str, what: What) -> Result<gst::Element> {
         _ if ["rtsp://", "rtsps://", "file://", "srt://"].iter().any(|p| from.starts_with(p)) =>
             // Not by the graphics card: its pictures stay in its own memory, where nothing here reaches them.
             make("uridecodebin").property("uri", from).property("force-sw-decoders", true).property("caps", gst::Caps::new_empty_simple(if what == What::Picture { "video/x-raw" } else { "audio/x-raw" })).build()?,
+        _ if what == What::Sound && from.starts_with("hw:") => make("alsasrc").property("device", from).build()?,
         _ if what == What::Sound && !from.contains("://") => make("pulsesrc").property("device", from).build()?,
         _ => bail!("\"{from}\" is not a source Svale knows"),
     })

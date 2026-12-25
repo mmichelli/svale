@@ -1,5 +1,5 @@
 //! One loop that everything is told to and that decides what happens.
-use crate::{door::Knock, helper::Helper, store::{Item, Meeting, Recording, Store}, uplink::{self, Address, Heard, Uplink}, visca};
+use crate::{door::Knock, helper::Helper, store::{write_whole, Item, Meeting, Recording, Store}, uplink::{self, Address, Heard, Uplink}, visca};
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, sync::mpsc, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use svale_core::{captions::{pause_mark, Segment}, director::{Director, Shot}, engine, link::{FromChamber, FromServer}, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
@@ -179,6 +179,27 @@ impl Station {
                 let to = Address::new(&text("url"), &text("key"))?;
                 to.keep(&self.store.dir).map_err(|e| format!("The server's address can't be saved: {e}."))?;
                 self.connect(to);
+            }
+            "profile" => {
+                // One that can't be read is shown as it last was.
+                let text = std::fs::read_to_string(self.profile_dir.join(profile::FILE)).unwrap_or_default();
+                let p = toml::from_str::<Profile>(&text).ok().or_else(|| self.profile.clone());
+                return Ok(json!({"profile": p, "version": version(&text), "problems": self.problems}));
+            }
+            "save_profile" => {
+                if who != Who::Clerk && self.meeting.as_ref().is_some_and(|m| !m.ended()) { return Err("Only the clerk can change the setup during a meeting.".into()) }
+                let p: Profile = serde_json::from_value(v["profile"].clone()).map_err(|e| format!("The setup can't be read: {e}."))?;
+                let file = self.profile_dir.join(profile::FILE);
+                let old = std::fs::read(&file).unwrap_or_default();
+                if v["version"].as_str().is_some_and(|s| s != version(&String::from_utf8_lossy(&old))) { return Err("Somebody else has changed the setup. Open it again.".into()) }
+                let wrong = p.wrong(&self.profile_dir);
+                if !wrong.is_empty() { return Ok(json!({"saved": false, "problems": wrong})) }
+                // The one before is kept, with whatever a person had written in it.
+                let kept = std::fs::create_dir_all(&self.profile_dir).and_then(|()| if old.is_empty() { Ok(()) } else { write_whole(&self.profile_dir.join("profile.before.toml"), &old) });
+                kept.and_then(|()| write_whole(&file, p.text().as_bytes())).map_err(|e| format!("The setup can't be saved: {e}."))?;
+                self.read_at = None;
+                self.read_profile();
+                return Ok(json!({"saved": true}));
             }
             "still_here" => self.sound_now(),
             "speaker" => { let mic = text("mic"); self.speaker(if mic.is_empty() { None } else { Some(mic) }) }
@@ -619,8 +640,9 @@ impl Station {
     fn check(&self) -> Value {
         let mut all = Vec::new();
         let mut say = |what: &str, ok: bool, fix: String| all.push(json!({"what": what, "ok": ok, "fix": if ok { String::new() } else { fix }}));
-        say("profile", self.profile.is_some() && self.problems.is_empty(), if self.problems.is_empty() { format!("Write {}.", self.profile_dir.join(profile::FILE).display()) } else { self.problems.iter().map(|p| format!("{}: {}", p.at, p.fix)).collect::<Vec<_>>().join("\n") });
-        say("cameras", self.profile.as_ref().is_some_and(|p| !p.cameras.is_empty()), "Add a [[camera]] with an id and a source to the profile.".into());
+        say("profile", self.profile.is_some() && self.problems.is_empty(), if self.problems.is_empty() { format!("Write {}.", self.profile_dir.join(profile::FILE).display()) } else { self.problems.iter().map(|p| if p.at.is_empty() { p.fix.clone() } else { format!("{}: {}", p.at, p.fix) }).collect::<Vec<_>>().join("\n") });
+        // Without a profile that has been said already.
+        if self.profile.is_some() { say("cameras", self.profile.as_ref().is_some_and(|p| !p.cameras.is_empty()), "Add a [[camera]] with an id and a source to the profile.".into()); }
         for n in ["svale-media", "svale-engine"] { say(n, beside(n).is_file(), format!("{} is missing. Install Svale again.", beside(n).display())) }
         let lacks = std::process::Command::new(beside("svale-media")).arg("--check").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
         say("picture and sound", lacks.is_empty(), format!("Install what is missing: {lacks}"));
@@ -632,6 +654,13 @@ impl Station {
     }
 }
 
+/// Tells one text from another, so that nobody writes over what they have not seen.
+fn version(text: &str) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    text.hash(&mut h);
+    format!("{:x}", h.finish())
+}
 fn agenda(v: &Value) -> Vec<Item> {
     v.as_array().into_iter().flatten().filter_map(|i| i.as_str().map(|t| Item { title: t.trim().into(), at_ms: None }).or_else(|| serde_json::from_value(i.clone()).ok())).filter(|i| !i.title.is_empty()).collect()
 }

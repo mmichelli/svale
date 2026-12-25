@@ -2,6 +2,7 @@
 //! what the clerk presses; it decides nothing, and closing it stops nothing.
 mod meeting;
 mod prepare;
+mod setup;
 mod station;
 
 use adw::prelude::*;
@@ -15,6 +16,8 @@ pub struct Ui {
     pub toasts: adw::ToastOverlay,
     pub station: Rc<station::Station>,
     pub dir: PathBuf,
+    /// What the station last said.
+    pub now: RefCell<Value>,
 }
 impl Ui {
     pub fn say(&self, text: &str) { self.toasts.add_toast(adw::Toast::builder().title(glib::markup_escape_text(text)).timeout(6).build()) }
@@ -27,10 +30,9 @@ pub fn column(gap: i32) -> gtk::Box { gtk::Box::new(gtk::Orientation::Vertical, 
 pub fn row(gap: i32) -> gtk::Box { gtk::Box::new(gtk::Orientation::Horizontal, gap) }
 pub fn empty(b: &impl IsA<gtk::Widget>) { while let Some(c) = b.first_child() { c.unparent() } }
 
-fn data() -> PathBuf {
-    let args: Vec<String> = std::env::args().collect();
-    args.iter().position(|a| a == "--data").and_then(|i| args.get(i + 1)).map_or_else(|| glib::user_data_dir().join("svale"), PathBuf::from)
-}
+/// What follows a word on the command line.
+fn after(word: &str) -> Option<String> { std::env::args().skip_while(|a| a != word).nth(1) }
+fn data() -> PathBuf { after("--data").map_or_else(|| glib::user_data_dir().join("svale"), PathBuf::from) }
 fn kept(dir: &std::path::Path) -> Value { std::fs::read(dir.join("window.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({})) }
 
 fn build(app: &adw::Application, dir: PathBuf) {
@@ -41,7 +43,7 @@ fn build(app: &adw::Application, dir: PathBuf) {
     let hear: Rc<RefCell<Option<Hear>>> = Rc::default();
     let h = hear.clone();
     let station = station::Station::open(dir.clone(), move |v| if let Some(f) = &*h.borrow() { f(v) });
-    let ui = Rc::new(Ui { win: win.clone(), toasts: toasts.clone(), station, dir });
+    let ui = Rc::new(Ui { win: win.clone(), toasts: toasts.clone(), station, dir, now: RefCell::default() });
 
     let wait = adw::StatusPage::builder().title(t("Connecting to Svale")).build();
     let (meeting, prepare) = (meeting::Page::new(&ui), prepare::Page::new(&ui));
@@ -51,6 +53,11 @@ fn build(app: &adw::Application, dir: PathBuf) {
 
     let title = adw::WindowTitle::new("Svale", "");
     let menu = gio::Menu::new();
+    menu.append(Some(&t("Room and server")), Some("win.setup::room"));
+    let act = gio::SimpleAction::new("setup", Some(glib::VariantTy::STRING));
+    let u = ui.clone();
+    act.connect_activate(move |_, at| setup::open(&u, at.and_then(|v| v.str()).unwrap_or("room")));
+    win.add_action(&act);
     menu.append(Some(if words::english() { "Norsk" } else { "English" }), Some("app.language"));
     let bar = adw::HeaderBar::builder().title_widget(&title).build();
     bar.pack_end(&gtk::MenuButton::builder().icon_name("open-menu-symbolic").menu_model(&menu).primary(true).build());
@@ -66,11 +73,14 @@ fn build(app: &adw::Application, dir: PathBuf) {
             if v["level"].is_object() { meeting.level(&v["level"]) }
             let s = &v["state"];
             if !s.is_object() { return }
+            let first = ui.now.replace(s.clone()).is_null();
             let under_way = s["meeting"].is_object() && s["meeting"]["wanted"] != "ended";
             title.set_title(s["meeting"]["title"].as_str().filter(|_| under_way).unwrap_or("Svale"));
             title.set_subtitle(s["municipality"].as_str().unwrap_or_default());
             if under_way { meeting.show(s) } else { prepare.show(s) }
             stack.set_visible_child_name(if under_way { "meeting" } else { "prepare" });
+            // `--setup room` opens it at once, for whoever installs Svale.
+            if let Some(at) = after("--setup").filter(|_| first) { setup::open(&ui, &at) }
         }
     })));
     win.present();

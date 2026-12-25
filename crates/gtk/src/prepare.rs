@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::{cell::Cell, rc::Rc};
 use svale_core::words::{fill, t};
 
-pub struct Page { pub root: gtk::ScrolledWindow, ui: Rc<Ui>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, go: gtk::Button }
+pub struct Page { pub root: gtk::ScrolledWindow, ui: Rc<Ui>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, go: gtk::Button, practise: gtk::Button, setup: gtk::Button }
 
 pub fn items(view: &gtk::TextView) -> Vec<String> {
     let b = view.buffer();
@@ -37,15 +37,16 @@ impl Page {
         let (checks, verdict) = (column(10), label(""));
         verdict.add_css_class("title-3");
         let again = gtk::Button::builder().label(t("Check again")).halign(gtk::Align::Start).build();
+        let setup = gtk::Button::builder().label(t("Room and server")).halign(gtk::Align::Start).action_name("win.setup").action_target(&"room".to_variant()).build();
         let side = column(12);
-        for w in [verdict.upcast_ref::<gtk::Widget>(), checks.upcast_ref(), again.upcast_ref()] { side.append(w) }
+        for w in [verdict.upcast_ref::<gtk::Widget>(), checks.upcast_ref(), again.upcast_ref(), setup.upcast_ref()] { side.append(w) }
         side.set_size_request(380, -1);
         let both = row(40);
         both.append(&form); both.append(&side);
         let clamp = adw::Clamp::builder().maximum_size(1100).child(&both).margin_top(28).margin_bottom(28).margin_start(24).margin_end(24).build();
         let root = gtk::ScrolledWindow::builder().child(&clamp).hscrollbar_policy(gtk::PolicyType::Never).build();
 
-        let me = Rc::new(Page { root, ui: ui.clone(), before, checks, verdict, asked: Cell::new(false), title: title.clone(), go: go.clone() });
+        let me = Rc::new(Page { root, ui: ui.clone(), before, checks, verdict, asked: Cell::new(false), title: title.clone(), go: go.clone(), practise: practise.clone(), setup });
         let (my, u, name) = (me.clone(), ui.clone(), title);
         go.connect_clicked(move |b| {
             b.set_sensitive(false);
@@ -64,7 +65,12 @@ impl Page {
 
     pub fn show(self: &Rc<Self>, s: &Value) {
         if !self.asked.replace(true) { self.check(); self.title.grab_focus(); }
-        self.go.set_sensitive(s["municipality"].is_string());
+        let known = s["municipality"].is_string();
+        // The first time there is one thing to do.
+        if known && !self.go.is_sensitive() { self.check() }
+        self.go.set_sensitive(known); self.practise.set_sensitive(known);
+        self.setup.set_label(&t(if known { "Room and server" } else { "Set up the room" }));
+        if known { self.setup.remove_css_class("suggested-action") } else { self.setup.add_css_class("suggested-action") }
         let left = s["to_send"].as_u64().unwrap_or(0);
         self.before.set_label(&if !s["meeting"].is_object() || !s["server"]["url"].is_string() { String::new() } else if left > 0 { fill("{} recordings are on their way to the server.", &[&left]) } else { t("The last meeting is safe on the server.") });
     }
@@ -90,7 +96,7 @@ impl Page {
                     let what = label(&t(c["what"].as_str().unwrap_or_default()));
                     if !ok { what.add_css_class("heading") }
                     words.append(&what);
-                    if !ok { let fix = label(&c["fix"].as_str().unwrap_or_default().lines().map(t).collect::<Vec<_>>().join("\n")); fix.set_selectable(true); words.append(&fix) }
+                    if !ok { let fix = label(&c["fix"].as_str().unwrap_or_default().lines().map(t).collect::<Vec<_>>().join("\n")); fix.set_selectable(true); fix.set_max_width_chars(44); words.append(&fix) }
                     r.append(&icon); r.append(&words);
                     my.checks.append(&r);
                 }

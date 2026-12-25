@@ -98,6 +98,16 @@ def station_dies(d):
     s.c.go("active"); s.p.kill(); s.p.wait(); m = f"{d}/meetings/{os.listdir(f'{d}/meetings')[0]}/meeting.json"
     j = json.load(open(m)); j["kept"]["boot"] = "another"; json.dump(j, open(m, "w")); s.start(); s.c.at("recess")
     return "carried on after a crash, waited after a power cut"
+def setup(d):
+    """The room set up from nothing, by an assistant and by the clerk."""
+    s = Station(d, None); c = s.c; ai = Guest(d, "assistant"); got = c.ask("profile")["result"]; assert got["profile"] is None
+    p = {"name": "Svaledal kommune", "sound": "test", "camera": [{"id": "a", "source": "test"}], "seat": [{"mic_id": "1", "speaker_name": "Kari", "ptz_camera_id": "b"}]}
+    r = ai.ask("save_profile", profile=p)["result"]; assert not r["saved"] and r["problems"][0]["at"] == "seat 1"; assert not os.path.exists(f"{d}/profile/profile.toml")
+    p["seat"][0]["ptz_camera_id"] = "a"; assert ai.ask("save_profile", profile=p, version=got["version"])["result"]["saved"]; assert c.ask("check")["result"]["ready"]
+    c.ask("save_profile", ok=False, profile=p, version=got["version"]); c.ask("save_profile", ok=False, profile=p | {"colour": 1})
+    got = c.ask("profile")["result"]; c.ask("new", title="M"); c.at("idle"); c.go("active"); ai.ask("save_profile", ok=False, profile=p)
+    got["profile"]["seat"][0]["speaker_name"] = "Karin"; assert c.ask("save_profile", profile=got["profile"], version=got["version"])["result"]["saved"]; assert c.state["meeting"]["state"] == "active" ; c.until("the new name", lambda x: x["seats"][0]["name"] == "Karin")
+    assert "Kari" in open(f"{d}/profile/profile.before.toml").read(); return "nothing written until it was right; a name put right on air"
 def profile(d):
     """A profile that is broken while in use, and put right."""
     s = Station(d, None); c = s.c; assert not c.ask("check")["result"]["ready"]; c.ask("new", ok=False, title="M")
@@ -115,7 +125,7 @@ def run(f):
             for p in LEFT:
                 if p.args[2] == d and p.poll() is None: p.kill()
 if __name__ == "__main__":
-    wanted = [f for f in (whole, media_dies, station_dies, profile) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (whole, media_dies, station_dies, setup, profile) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1100])
     sys.exit(not all(d[0] for d in done))

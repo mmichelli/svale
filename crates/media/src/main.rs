@@ -157,6 +157,28 @@ fn looking(say: &Say) -> Result<(gst::Pipeline, gst_app::AppSrc)> {
     pipe.set_state(gst::State::Playing)?;
     Ok((pipe, from))
 }
+/// The cameras and microphones of this computer, as `[{"what", "name", "source"}]`.
+fn devices() -> Result<String> {
+    let monitor = gst::DeviceMonitor::new();
+    monitor.add_filter(Some("Video/Source"), None);
+    monitor.add_filter(Some("Audio/Source"), None);
+    monitor.start()?;
+    let mut all: Vec<[String; 3]> = Vec::new();
+    for d in monitor.devices() {
+        let p = d.properties();
+        let read = |k: &str| p.as_ref().and_then(|p| p.get::<String>(k).ok());
+        let picture = d.device_class().starts_with("Video");
+        let source = if picture { read("api.v4l2.path").or_else(|| read("device.path")) }
+            else if read("device.class").as_deref() == Some("monitor") { None }
+            else { read("node.name").or_else(|| d.find_property("internal-name").map(|_| d.property::<String>("internal-name"))) };
+        // Two parts of the system may each tell of the same one.
+        if let Some(s) = source.filter(|s| !s.ends_with(".monitor") && all.iter().all(|a| a[2] != *s)) { all.push([if picture { "camera" } else { "sound" }.into(), d.display_name().into(), s]) }
+    }
+    monitor.stop();
+    // The card itself is only for a computer without a sound system on top of it.
+    if all.iter().any(|a| a[0] == "sound" && !a[2].starts_with("hw:")) { all.retain(|a| !a[2].starts_with("hw:")) }
+    Ok(serde_json::to_string(&all.iter().map(|[what, name, source]| serde_json::json!({"what": what, "name": name, "source": source})).collect::<Vec<_>>())?)
+}
 /// How loud a piece of sound is, in dBFS.
 fn loud(pcm: &[u8]) -> f64 {
     let (n, sum) = pcm.as_chunks::<4>().0.iter().fold((0u32, 0f64), |(n, s), b| { let v = f64::from(f32::from_le_bytes(*b)); (n + 1, s + v * v) });
@@ -389,6 +411,11 @@ fn watch(main: &Main, gate: &Shared, say: &Say, stop: &Arc<AtomicBool>) -> threa
 fn leave(code: i32) -> ! { signal_hook::low_level::exit(code) }
 
 fn main() {
+    // `--devices` says which cameras and microphones this computer has.
+    if std::env::args().any(|a| a == "--devices") {
+        gst::init().map_err(Into::into).and_then(|()| devices()).map_or_else(|e| eprintln!("{e:#}"), |d| println!("{d}"));
+        leave(0);
+    }
     // `--check` says what is missing, a line each, and nothing when all is there.
     if std::env::args().any(|a| a == "--check") {
         let all = gst::init().map_or_else(|e| vec![e.to_string()], |_| { let mut m = missing();
