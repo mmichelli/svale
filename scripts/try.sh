@@ -1,6 +1,6 @@
 #!/bin/bash
 # Try all of Svale on this computer: the server, a planned meeting, and the
-# clerk's window with a test picture instead of a camera.  Nothing leaves the
+# room's window with a test picture instead of a camera.  Nothing leaves the
 # computer.  Everything is kept in one folder, and used again the next time.
 #
 #   scripts/try.sh [FOLDER]        ~/svale-test without one

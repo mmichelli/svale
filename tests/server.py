@@ -12,9 +12,9 @@ from station import BIN, LEFT, PROFILE, Guest, Station
 def free(kind=socket.SOCK_STREAM):
     with socket.socket(socket.AF_INET, kind) as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
 class Relay:
-    def __init__(self, d, slug="svaledal", more=()):
+    def __init__(self, d, slug="svaledal", more=(), name="Svaledal kommune"):
         self.more = more; self.d = f"{d}/server"; os.makedirs(self.d, exist_ok=True); self.port, self.media = free(), free(socket.SOCK_DGRAM)
-        out = subprocess.run([f"{BIN}/svale-relay", "add", slug, "Svaledal kommune", "--data", self.d], capture_output=True, text=True, check=True).stdout
+        out = subprocess.run([f"{BIN}/svale-relay", "add", slug, name, "--data", self.d], capture_output=True, text=True, check=True).stdout
         self.chamber, self.admin = re.findall(r"key\s+([0-9a-f]{48})", out); self.start()
     def start(self):
         self.p = subprocess.Popen([f"{BIN}/svale-relay", "serve", "--data", self.d, "--listen", f"127.0.0.1:{self.port}", "--media-ports", f"{self.media}-{self.media + 2}", *self.more], stdout=subprocess.DEVNULL, stderr=open(f"{self.d}/err", "a")); LEFT.append(self.p)

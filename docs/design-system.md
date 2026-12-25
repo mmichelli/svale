@@ -251,8 +251,8 @@ across the breast, a cream belly, and a forked tail with white spots. Its head
 runs on into its back and its bill points where it looks. At work it wears navy
 headphones.
 
-**Scenes** show the swallow doing the page's job in a nearly empty council
-chamber: a panelled wall, a pale floor, one window on the fjord, a clock, the
+**Scenes** show the swallow doing the page's job in a nearly empty meeting
+room: a panelled wall, a pale floor, one window on the fjord, a clock, the
 chair's desk, a camera and a stool. Flat shapes, no outlines, fine detail only in
 the few things that are there. No humans, no text, nobody looks at the viewer.
 Evening is only a colour: the same room with a darker wall, and the bird as clear

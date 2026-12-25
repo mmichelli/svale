@@ -1,5 +1,5 @@
 # Svale's server with HTTPS.  Put the server's name in a file ".env" beside this one:
-#   SVALE_NAME=moter.kommune.no
+#   SVALE_NAME=meetings.example.org
 #   docker compose up -d --build
 services:
   svale:

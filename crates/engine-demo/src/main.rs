@@ -1,17 +1,18 @@
 //! Answers every three seconds of sound with the next line of a made-up
-//! council meeting.
+//! conference.
 use std::io::{BufRead, Write};
 use svale_core::{engine::{Do, Event}, media::decode};
 
-const LINES: &[&str] = &["Da er møtet satt, og jeg ønsker velkommen til kommunestyret.", "Første sak er budsjettet for neste år.",
-    "Jeg viser til innstillingen fra formannskapet.", "Vi foreslår å sette av to millioner til skoleveien.", "Er det flere som ønsker ordet i denne saken?", "Da går vi til votering.",
-    "Forslaget er vedtatt med nitten mot åtte stemmer.", "Neste sak gjelder den nye skoleveien ved Elvebakken.", "Kommunedirektøren har ordet for å orientere.",
-    "Takk, ordfører. Veien er planlagt med fortau på begge sider.", "Arbeidet kan starte til våren om bevilgningen kommer nå.", "Jeg har et spørsmål om krysset ved butikken.",
-    "Det krysset er med i neste byggetrinn.", "Da tar vi en kort replikk før vi går videre.", "Jeg vil takke administrasjonen for en grundig sak.",
-    "Vi har ventet lenge på denne veien.", "Barna skal kunne gå trygt til skolen.", "Jeg støtter innstillingen slik den foreligger.",
-    "Er det noen som har et annet forslag?", "Det ser ikke slik ut.", "Da tar vi saken opp til votering.", "Innstillingen er enstemmig vedtatt.",
-    "Vi går videre til reguleringen av Sentrumsgata.", "Her foreligger det to merknader fra naboer.", "Utvalget har behandlet merknadene og anbefaler planen.",
-    "Jeg ber om at høyden på bygget vurderes en gang til.", "Det forslaget tar vi med til voteringen.", "Ordet er fritt."];
+const LINES: &[&str] = &["Velkommen til Kystkonferansen, alle sammen.", "Vi har et fullt program foran oss i dag.", "Dere som følger oss på nett, finner programmet ved siden av bildet.",
+    "Først ut er Ola Dunk, som har fulgt tareskogen i tolv år.", "Etter innlegget åpner vi for spørsmål fra salen.", "Skriv gjerne ned spørsmålene underveis.",
+    "Da gir jeg ordet til Ola Dunk.", "Takk for det, og takk for invitasjonen.", "For tolv år siden var bunnen utenfor Elvebakken nesten bar.",
+    "I dag står tareskogen tett på sju av ti felt.", "Det som snudde utviklingen, var at krabbene kom tilbake.", "Med taren kommer småfisken.",
+    "Og med småfisken kommer torsken.", "Jeg har et spørsmål om temperaturen i vannet.", "Feltene uten krabber er like varme.",
+    "Der er bunnen fortsatt bar.", "Tallene ligger åpent, så alle kan regne etter.", "Fiskerne så endringen to år før oss.",
+    "Det var de som ba oss begynne å måle.", "Neste innlegg handler om fiskerne som måler fjorden.", "Vi har gitt tjue fiskere hver sin måler.",
+    "Hver gang garnet trekkes, får vi temperaturen fra dypet.", "Hvordan vet dere at målerne viser riktig?", "Vi sjekker dem mot forskningsfartøyet to ganger i året.",
+    "Avviket er under en tidel grad.", "Takk for et godt innlegg.", "Da tar vi en kort pause.",
+    "Vi begynner igjen om ti minutter."];
 
 fn main() {
     let mut out = std::io::stdout().lock();

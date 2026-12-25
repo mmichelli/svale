@@ -258,7 +258,7 @@ def home(lang):
 <section class="watch">
   <h2 class="quote">{t("“Are we on air?”", "«Er vi på lufta?»")}</h2>
   {shot(lang, "room", True)}
-  <p class="fine caption">{t("The window in the room. The pictures here show a made-up council meeting; yours can be any kind.", "Vinduet i rommet. Bildene her viser et oppdiktet kommunestyremøte; deres kan være av et hvilket som helst slag.")}</p>
+  <p class="fine caption">{t("The window in the room. The pictures here show a conference at a made-up university college; yours can be any kind of meeting.", "Vinduet i rommet. Bildene her viser en konferanse ved en oppdiktet høgskole; deres møte kan være av et hvilket som helst slag.")}</p>
 </section>
 
 {split(t("Three keys, the same every time", "Tre taster, de samme hver gang"), facts([
@@ -631,7 +631,7 @@ def faq(lang):
     return f"""
 {page_head(t("Questions", "Spørsmål"), t("The things people ask first.", "Det folk spør om først."))}
 {split(t("Is it for us?", "Er det noe for oss?"), rows([
-    (t("What kind of meetings?", "Hva slags møter?"), t("Any that happen in one room and should reach more people than fit in it: lectures, conferences, all-hands, councils, boards, annual meetings. The pictures on this site show a made-up council.", "Alle som skjer i ett rom og bør nå flere enn dem som får plass: forelesninger, konferanser, allmøter, kommunestyrer, styrer, årsmøter. Bildene på dette nettstedet viser et oppdiktet kommunestyre.")),
+    (t("What kind of meetings?", "Hva slags møter?"), t("Any that happen in one room and should reach more people than fit in it: lectures, conferences, all-hands, councils, boards, annual meetings. The pictures on this site show a made-up university college.", "Alle som skjer i ett rom og bør nå flere enn dem som får plass: forelesninger, konferanser, allmøter, kommunestyrer, styrer, årsmøter. Bildene på dette nettstedet viser en oppdiktet høgskole.")),
     (t("How do we try it?", "Hvordan prøver vi det?"), t(f"<a href=\"{url(lang, 'setup')}\">Set it up</a> and run a practice meeting. It goes as a real one does, nobody outside sees it, and nothing is kept. Practise in your own room, with your own cameras and microphones, before the first real meeting.", f"<a href=\"{url(lang, 'setup')}\">Sett det opp</a> og kjør et øvingsmøte. Det går som et ekte, ingen utenfor ser det, og ingenting blir tatt vare på. Øv i deres eget rom, med deres egne kameraer og mikrofoner, før det første ekte møtet.")),
     (t("What does it cost?", "Hva koster det?"), t("Nothing. You need a server and a computer in the room.", "Ingenting. Dere trenger en server og en maskin i rommet.")),
     (t("Can several rooms share a server?", "Kan flere rom dele en server?"), t("Yes. One server holds several organisations, each with its own pages, keys and look, and several rooms can be on air at the same time.", "Ja. Én server rommer flere organisasjoner, hver med egne sider, nøkler og utseende, og flere rom kan være på lufta samtidig.")),

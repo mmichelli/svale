@@ -7,118 +7,123 @@ The meetings and the people in them are made up.  PICTURE is what the recordings
 import json, os, sqlite3, subprocess, sys, time
 BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "target/quick")
 K, O, A, P, M = "Kari Nordmann", "Ola Dunk", "Anne Bjørk", "Per Šukka", "Marte Kirkerud"
-COUNCIL = [
-    ("Godkjenning av innkalling og saksliste", [
-        (K, "Da setter jeg møtet. Er det merknader til innkalling eller saksliste?"),
-        (P, "Ordfører, jeg ber om at saken om skoleveien behandles før reguleringssaken, siden flere foreldre har møtt opp."),
-        (K, "Det tar vi til følge. Innkalling og saksliste er dermed godkjent.")]),
-    ("Budsjett og økonomiplan 2027–2030", [
-        (K, "Vi går til budsjett og økonomiplan. Kommunedirektøren har ordet først."),
-        (M, "Takk, ordfører. Vi legger frem et budsjett i balanse, men handlingsrommet er mindre enn i fjor."),
-        (M, "Lønns- og prisveksten spiser opp det meste av inntektsøkningen."),
-        (M, "Vi foreslår å sette av 3,2 millioner kroner til vedlikehold av skolebygg."),
-        (A, "Høyre støtter hovedlinjene, men vi vil ikke øke eiendomsskatten."),
-        (A, "Vi foreslår i stedet å utsette rehabiliteringen av rådhuset med ett år."),
-        (O, "Arbeiderpartiet mener vedlikeholdet er for lavt. Taket på Elvebakken skole har lekket siden i vår."),
-        ("", "Kan representanten bruke mikrofonen?"),
-        (O, "Unnskyld. Taket på Elvebakken skole har lekket siden i vår, og det blir dyrere for hvert år vi venter."),
-        (O, "Vi foreslår å øke posten til 4,5 millioner kroner."),
-        (P, "Jeg vil minne om at tilskuddet til samisk språkopplæring må videreføres på samme nivå."),
-        (M, "Det ligger inne i forslaget, uendret fra i år."),
-        (K, "Da voterer vi. Forslaget fra Arbeiderpartiet settes opp mot kommunedirektørens innstilling."),
-        (K, "Innstillingen er vedtatt med 14 mot 9 stemmer.")]),
-    ("Ny skolevei ved Elvebakken", [
-        (K, "Neste sak er ny skolevei ved Elvebakken."),
-        (P, "Skoleveien er det foreldrene ringer om. Barna går langs fylkesveien uten fortau."),
-        (P, "Fortau på strekningen fra Elvebakken til skolen må komme først."),
-        (A, "Vi er enige i behovet, men fylkeskommunen eier veien og må ta sin del av regningen."),
-        (O, "Vi kan ikke vente på fylket. Kommunen bør forskuttere fortauet og kreve pengene tilbake."),
-        (M, "En forskuttering er mulig, men den må inn i investeringsbudsjettet for 2027."),
-        (P, "Kan vi få belysning på hele strekningen i samme omgang?"),
-        (M, "Belysningen er med i kostnadsoverslaget, som er på 6,8 millioner kroner."),
-        (K, "Forslaget om å forskuttere fortauet er enstemmig vedtatt.")]),
-    ("Regulering av Sentrumsgata 14", [
-        (K, "Så går vi til regulering av Sentrumsgata 14."),
-        (A, "Planen gir 24 nye leiligheter midt i sentrum, og det trenger vi."),
-        (O, "Fem etasjer er for høyt mot den gamle trehusbebyggelsen. Vi foreslår fire."),
-        (P, "Naboene har også bedt om at gangveien til elva holdes åpen."),
-        (M, "Gangveien er sikret i bestemmelsene, punkt 4.2."),
-        (A, "Vi kan gå med på fire etasjer mot gata dersom femte etasje trekkes inn."),
-        (K, "Planen er vedtatt med den endringen, mot 3 stemmer.")]),
-    ("Interpellasjon om svømmehallen", [
-        (K, "Da er vi kommet til interpellasjonen om svømmehallen. Ola Dunk, vær så god."),
-        (O, "Svømmehallen har vært stengt siden februar. Når kan elevene få svømmeundervisning igjen?"),
-        (K, "Renseanlegget i svømmehallen må skiftes, og delene er bestilt."),
-        (K, "Etter planen åpner svømmehallen igjen til skolestart i august."),
-        (O, "Hva gjør kommunen for elevene i mellomtiden?"),
-        (M, "Fra april kjører vi femteklassingene til bassenget i nabokommunen én dag i uka."),
-        (A, "Vi ber om at kostnaden ved stengingen legges frem for formannskapet."),
-        (K, "Det er notert. Interpellasjonen er dermed besvart.")]),
-    ("Referatsaker", [
-        (K, "Til slutt referatsakene. Er det merknader?"),
-        (P, "Bare en takk til de frivillige som ryddet stranda ved Elvebakken i helga."),
-        (K, "Det slutter vi oss til. Da er møtet hevet. Takk for i kveld.")])]
+CONFERENCE = [
+    ("Velkommen", [
+        (K, "Velkommen til Kystkonferansen. Vi er over to hundre i salen, og enda flere følger oss på nett."),
+        (K, "Programmet står ved siden av bildet, og hvert innlegg kan dere finne igjen i opptaket etterpå."),
+        (M, "En praktisk beskjed: Lunsjen står i kantina i første etasje klokka tolv.")]),
+    ("Tareskogen kommer tilbake", [
+        (K, "Først ut er Ola Dunk, som har fulgt tareskogen i fjorden i tolv år."),
+        (O, "Takk. For tolv år siden var bunnen utenfor Elvebakken nesten bar. Kråkebollene hadde beitet ned alt."),
+        (O, "I dag står tareskogen tett på sju av de ti feltene vi måler."),
+        (O, "Det som snudde utviklingen, var at krabbene kom tilbake og tok kråkebollene."),
+        (O, "Med taren kommer småfisken, og med småfisken kommer torsken."),
+        (A, "Hvor sikre er dere på at det er krabbene, og ikke temperaturen?"),
+        ("", "Kan du bruke mikrofonen?"),
+        (A, "Unnskyld. Hvor sikre er dere på at det er krabbene, og ikke temperaturen i vannet?"),
+        (O, "Ganske sikre. Feltene uten krabber er like varme, og der er bunnen fortsatt bar."),
+        (O, "Tallene ligger åpent, så alle kan regne etter."),
+        (P, "Jeg vil legge til at fiskerne i Šukkavika så endringen to år før oss."),
+        (O, "Det stemmer, og det var de som ba oss begynne å måle."),
+        (K, "Takk, Ola. Vi kommer tilbake til spørsmålene etter de neste innleggene.")]),
+    ("Fiskerne som måler fjorden", [
+        (K, "Neste innlegg er ved Per Šukka, om fiskerne som måler fjorden."),
+        (P, "Vi har gitt tjue fiskere hver sin måler, som henger på garnet."),
+        (P, "Hver gang garnet trekkes, får vi temperatur og saltinnhold fra dypet."),
+        (P, "På ett år har vi fått flere målinger enn forskningsfartøyet klarer på ti."),
+        (A, "Hvordan vet dere at målerne viser riktig?"),
+        (P, "Vi sjekker dem mot forskningsfartøyet to ganger i året, og avviket er under en tidel grad."),
+        (M, "Hva koster en måler?"),
+        (P, "Rundt 6 800 kroner, og den varer i fem år."),
+        (K, "Takk, Per. Tallene deres er allerede i bruk i undervisningen.")]),
+    ("Undervisning på kaia", [
+        (K, "Så til Anne Bjørk, som har flyttet undervisningen ut på kaia."),
+        (A, "Studentene våre lærer mer av en dag på kaia enn av en uke i auditoriet."),
+        (A, "I år har 24 studenter tatt prøver av tareskogen sammen med fiskerne."),
+        (O, "Hva gjør dere når været er for dårlig?"),
+        (A, "Da bruker vi opptakene fra i fjor, og drar ut dagen etter."),
+        (P, "Kan elever fra videregående være med?"),
+        (A, "Ja, fra høsten tar vi med to klasser fra Elvebakken videregående.")]),
+    ("Spørsmål fra salen", [
+        (K, "Da åpner vi for spørsmål fra salen. Vær så god, bakerst."),
+        ("", "Når blir tallene fra målerne lagt ut for alle?"),
+        (P, "De ligger ute nå, og oppdateres hver natt."),
+        (K, "Vi har også fått et spørsmål på nett: Kan andre fjorder gjøre det samme?"),
+        (O, "Ja. Oppskriften er åpen, og vi hjelper gjerne til."),
+        (M, "Høgskolen setter av midler til to nye fjorder neste år."),
+        (A, "Og vi tar gjerne imot studenter som vil skrive oppgave om det."),
+        (K, "Takk for gode spørsmål.")]),
+    ("Oppsummering", [
+        (K, "Til slutt en kort oppsummering. Tareskogen er på vei tilbake, og vi vet mer om hvorfor."),
+        (P, "Og takk til fiskerne som gjør målingene mulige."),
+        (K, "Opptaket og teksten ligger ute i kveld. Takk for i dag, og vel hjem.")])]
+LECTURE = [
+    ("Innledning", [
+        (K, "Velkommen til åpen forelesning. I kveld er det Anne Bjørk som tar oss med ut på fjorden."),
+        (A, "Takk. Det er hyggelig å se så mange, også dere som følger med hjemmefra.")]),
+    ("Fjorden før båtmotoren", [
+        (A, "Vi begynner for tusen år siden."),
+        (A, "Den som bodde ved Elvebakken, rodde til kirke, til marked og til fiske."),
+        (A, "Fjorden var veien, og fjellet var stengselet."),
+        (P, "Hvor lang tid tok det å ro til byen?"),
+        (A, "Rundt seks timer i godt vær. Derfor reiste en sjelden.")]),
+    ("Sildeårene", [
+        (A, "Så til sildeårene på 1800-tallet."),
+        (A, "På få år ble tre naust til førti, og folketallet doblet seg."),
+        (O, "Tareskogen var like viktig som silda. Det var der yngelen vokste opp."),
+        (A, "Det er riktig, og tangbrenningen tok hardt på den.")]),
+    ("Spørsmål", [
+        (K, "Vi har tid til et par spørsmål."),
+        ("", "Finnes det bilder fra sildeårene?"),
+        (A, "Ja, museet har over to hundre, og de ligger på nett."),
+        (K, "Takk for i kveld.")])]
+ALL_STAFF = [
+    ("Velkommen", [
+        (K, "Velkommen til allmøte. Vi har to saker i dag, og så tar vi spørsmål.")]),
+    ("Biblioteket flytter", [
+        (M, "Biblioteket flytter til første etasje i august."),
+        (M, "Det blir stengt i tre uker mens bøkene flyttes."),
+        (A, "Hva med studentene som har eksamen i august?"),
+        (M, "Lesesalen holder åpent hele tiden, og bøker kan bestilles på nett.")]),
+    ("Forskningsfartøyet på verksted", [
+        (K, "Så til forskningsfartøyet."),
+        (M, "Forskningsfartøyet skal på verksted i oktober og er borte i seks uker."),
+        (O, "Da mister vi høstmålingene i tareskogen."),
+        (P, "Fiskernes målere dekker det meste i mellomtiden."),
+        (K, "Godt. Da legger vi toktet til november.")]),
+    ("Spørsmål", [
+        (K, "Er det andre spørsmål? Hvis ikke, takk for i dag.")])]
 BOARD = [
-    ("Godkjenning av protokoll", [
-        (K, "Velkommen til formannskapet. Protokollen fra forrige møte er sendt ut. Er den godkjent?"),
-        (A, "Ingen merknader fra oss.")]),
-    ("Tertialrapport 2", [
-        (K, "Da går vi til tertialrapporten."),
-        (M, "Rapporten viser et merforbruk på 1,9 millioner kroner, i hovedsak innen helse og omsorg."),
-        (O, "Hvor mye av dette skyldes vikarbruk i sommer?"),
-        (M, "Om lag halvparten. Resten er økte strømutgifter."),
-        (K, "Rapporten tas til orientering.")]),
-    ("Nytt renseanlegg i svømmehallen", [
-        (K, "Neste sak gjelder svømmehallen."),
-        (M, "Renseanlegget i svømmehallen er fra 1987 og kan ikke repareres. Et nytt koster 2,4 millioner kroner."),
-        (P, "Kan vi søke spillemidler til svømmehallen?"),
-        (M, "Ja, men svaret kommer først til våren. Vi anbefaler å bestille nå."),
-        (K, "Formannskapet bevilger 2,4 millioner kroner til nytt renseanlegg. Det er enstemmig.")]),
-    ("Eventuelt", [
-        (K, "Er det noe under eventuelt? Hvis ikke, er møtet hevet.")])]
-PLANNING = [
     ("Godkjenning av innkalling", [
-        (A, "Jeg ønsker velkommen til utvalg for plan og miljø. Innkallingen er godkjent.")]),
-    ("Regulering av Sentrumsgata 14, første gangs behandling", [
-        (A, "Vi starter med reguleringsplanen for Sentrumsgata 14."),
-        (O, "Høyden må vurderes mot trehusene i gata. Fem etasjer blir ruvende."),
-        (P, "Vi må også sikre gangveien ned til elva."),
-        (A, "Planen legges ut til offentlig ettersyn med de merknadene.")]),
-    ("Dispensasjon for naust ved Elvebakken", [
-        (A, "Så til søknaden om dispensasjon for naust ved Elvebakken."),
-        (P, "Naustet ligger i strandsonen, men erstatter et som sto der fra før."),
-        (O, "Da kan vi gi dispensasjon på vilkår av at størrelsen ikke økes."),
-        (A, "Dispensasjonen er gitt.")]),
-    ("Orienteringer", [
-        (A, "Til orientering: parkeringen ved svømmehallen blir stengt mens renseanlegget skiftes.")])]
-EARLIER = [
-    ("Godkjenning av innkalling og saksliste", [
-        (K, "Da setter jeg møtet. Innkalling og saksliste er godkjent.")]),
-    ("Kommunedelplan for oppvekst", [
-        (K, "Første sak er kommunedelplan for oppvekst."),
-        (O, "Planen må si tydelig at alle barn skal lære å svømme før sjuende trinn."),
-        (A, "Det er vi enige i, og da må svømmehallen være åpen hele skoleåret."),
-        (M, "Vi tar det inn i planens kapittel 3."),
-        (K, "Planen er enstemmig vedtatt med det tillegget.")]),
-    ("Gatelys i boligfeltene", [
-        (K, "Så til gatelys i boligfeltene."),
-        (P, "Lysene i Bakkeveien har vært mørke siden oktober."),
-        (M, "De skiftes til LED i løpet av neste måned."),
-        (K, "Saken tas til orientering.")]),
-    ("Referatsaker", [
-        (K, "Det er ingen referatsaker, så møtet er hevet.")])]
+        (K, "Jeg ønsker velkommen til styremøte. Innkallingen er godkjent.")]),
+    ("Budsjett 2027", [
+        (K, "Første sak er budsjettet for 2027."),
+        (M, "Vi legger fram et budsjett i balanse. Studenttallet øker med fire prosent."),
+        (A, "Fakultetet ber om en ny stilling i marinbiologi."),
+        (M, "Det er satt av 1,2 millioner kroner til stillingen."),
+        (K, "Budsjettet er enstemmig vedtatt.")]),
+    ("Måleprogrammet i tareskogen", [
+        (K, "Så til måleprogrammet i tareskogen."),
+        (O, "Vi ber om midler til å følge tareskogen i fem år til."),
+        (M, "Det koster 900 000 kroner i året."),
+        (P, "Studentene har stor nytte av programmet."),
+        (K, "Styret bevilger midlene. Vedtaket er enstemmig.")]),
+    ("Eventuelt", [
+        (K, "Det er ikke meldt noe under eventuelt. Møtet er hevet.")])]
 LAST_YEAR = [
-    ("Godkjenning av innkalling og saksliste", [
-        (K, "Velkommen til årets siste kommunestyremøte. Innkalling og saksliste er godkjent.")]),
-    ("Budsjett 2026", [
-        (K, "Vi går rett til budsjettet for 2026."),
-        (A, "Høyre foreslår å holde eiendomsskatten uendret."),
-        (O, "Arbeiderpartiet foreslår to nye lærerstillinger ved Elvebakken skole."),
-        (K, "Budsjettet er vedtatt med 13 mot 10 stemmer.")]),
-    ("Referatsaker", [
-        (K, "Det er ingen merknader til referatsakene. God jul, alle sammen.")])]
-MEETINGS = [("Kommunestyret", 3, COUNCIL), ("Formannskapet", 10, BOARD), ("Utvalg for plan og miljø", 24, PLANNING), ("Kommunestyret", 31, EARLIER), ("Kommunestyret", 400, LAST_YEAR)]
-LONG = 600  # seconds of recording, enough for the longest of them
+    ("Velkommen", [
+        (K, "Velkommen til årets Kystkonferanse.")]),
+    ("Kråkeboller og bar bunn", [
+        (O, "I fjor sto tareskogen på fire av ti felt. I år er det fem."),
+        (A, "Det går sakte, men det går riktig vei."),
+        (K, "Takk, begge to.")]),
+    ("Avslutning", [
+        (K, "Det var alt for i år. Vel hjem, alle sammen.")])]
+NAME = "Høgskolen i Svaledal"
+MEETINGS = [("Kystkonferansen", 3, CONFERENCE), ("Åpen forelesning: Fjorden gjennom tusen år", 10, LECTURE), ("Allmøte for ansatte", 24, ALL_STAFF), ("Høgskolestyret", 31, BOARD), ("Kystkonferansen", 400, LAST_YEAR)]
+# Who sits where in the room that is filmed, for a room's setup.
+SEATS = "".join(f'[[seat]]\nmic_id = "{i}"\nspeaker_name = "{n}"\ntitle_or_party = "{p}"\n' for i, n, p in [(2, O, "Førsteamanuensis"), (3, A, "Professor"), (4, P, "Stipendiat"), (5, M, "Direktør")])
+LONG = 360  # seconds of recording, enough for the longest of them
 
 
 def record(file, picture=None):
@@ -151,7 +156,7 @@ def fill(folder, picture=None):
 def main(folder, port="8765", picture=None):
     os.makedirs(folder, exist_ok=True)
     if not os.path.exists(f"{folder}/svale.db"):
-        keys = subprocess.run([f"{BIN}/svale-relay", "add", "svaledal", "Svaledal kommune", "--data", folder], capture_output=True, text=True, check=True).stdout; open(f"{folder}/keys", "w").write(keys)
+        keys = subprocess.run([f"{BIN}/svale-relay", "add", "svaledal", NAME, "--data", folder], capture_output=True, text=True, check=True).stdout; open(f"{folder}/keys", "w").write(keys)
         fill(folder, picture)
     print(open(f"{folder}/keys").read(), flush=True); os.execv(f"{BIN}/svale-relay", ["svale-relay", "serve", "--data", folder, "--listen", f"127.0.0.1:{port}", "--media-ports", "19001-19003"])
 

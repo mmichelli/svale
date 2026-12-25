@@ -14,10 +14,10 @@ const clerk = async (t, part) => {
 };
 const PAGES = {
   first: { to: l => `/svaledal?lang=${l}`, ready: t => t.until("the meetings", () => document.querySelector("#coming h3") && document.querySelector("#out li")) },
-  search: { to: l => `/svaledal?lang=${l}&q=${encodeURIComponent("svømmehallen")}`, ready: t => t.until("what was found", () => document.querySelector(".said-hits a mark")) },
-  read: { to: l => `/m/${id}?lang=${l}`, ready: async t => { await t.until("the recording", () => document.querySelector("video").readyState > 2 && document.querySelector(".said a") && document.querySelector(".cases a")); await still(t, 141); } },
+  search: { to: l => `/svaledal?lang=${l}&q=${encodeURIComponent("tareskogen")}`, ready: t => t.until("what was found", () => document.querySelector(".said-hits a mark")) },
+  read: { to: l => `/m/${id}?lang=${l}`, ready: async t => { await t.until("the recording", () => document.querySelector("video").readyState > 2 && document.querySelector(".said a") && document.querySelector(".cases a")); await still(t, 100); } },
   watch: { to: l => `/m/${id}?lang=${l}`, ready: t => t.until("the broadcast", () => { const v = document.querySelector("video"); return !v.hidden && v.readyState > 2 && v.currentTime > 1 && document.querySelector(".now")?.textContent.length > 5 && document.querySelector(".cases .here"); }) },
-  correct: { to: l => `/admin?lang=${l}&m=${id}`, ready: async t => { await clerk(t); await t.until("the lines", () => document.querySelector(".fix textarea") && document.querySelector("video").readyState > 0); await still(t, 141); } },
+  correct: { to: l => `/admin?lang=${l}&m=${id}`, ready: async t => { await clerk(t); await t.until("the lines", () => document.querySelector(".fix textarea") && document.querySelector("video").readyState > 0); await still(t, 100); } },
   plan: { to: l => `/admin?lang=${l}`, ready: async t => { await clerk(t, 1); await t.until("the timetable", () => document.querySelector("#p-new") && document.querySelector("#desk h3")); } },
   look: { to: l => `/admin?lang=${l}`, ready: async t => { await clerk(t, 2); await t.until("the preview", () => document.querySelector("iframe")?.contentDocument?.querySelector(".bar img, .bar svg")); await sleep(800); } },
   connect: { to: l => `/admin?lang=${l}`, ready: async (t, l) => { await clerk(t, 3); await t.until("connections", () => document.querySelector("#k-new")); await t.js(() => document.querySelector("#k-new").click()); await t.until("asked who", () => document.activeElement.id === "k-name"); await t.js(() => document.activeElement.select()); await t.type(l === "en" ? "The timetable assistant" : "Møteplan-assistenten"); } },

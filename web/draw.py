@@ -304,7 +304,7 @@ def clock(k):
 
 
 def room(k):
-    """A nearly empty council chamber: a panelled wall, a pale floor, a clock, and one window on the fjord."""
+    """A nearly empty meeting room: a panelled wall, a pale floor, a clock, and one window on the fjord."""
     wall = (box(0, 0, 1200, 660, k["wall"]) + box(0, 470, 1200, 190, k["wall2"]) + box(0, 466, 1200, 10, k["wall3"]) + box(0, 462, 1200, 5, k["trim2"])
             + "".join(box(x, 498, 212, 118, k["wall3"], 6) + box(x + 5, 503, 202, 108, k["wall2"], 4) for x in range(-110, 1200, 240)) + box(0, 634, 1200, 22, k["wall3"]))
     floor = (box(0, 652, 1200, 244, k["floor"]) + box(0, 652, 1200, 8, k["floor2"]) + line("".join(f"M{x} 660L{n(600 + (x - 600) * 1.9)} 896" for x in range(100, 1200, 200)), k["floor2"], 3)

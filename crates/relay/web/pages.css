@@ -146,9 +146,9 @@
 /* The picture is at the side of the line that is worked on, all the way down. */
 .desk aside { order: -1; display: grid; gap: var(--group); align-content: start; }
 .desk aside > video { position: sticky; top: var(--apart); z-index: 1; }
-.fix > li { display: grid; grid-template-columns: 3.5rem 11rem minmax(0, 1fr); gap: 0; align-items: start; }
+.fix > li { display: grid; grid-template-columns: var(--stamp) var(--margin) minmax(0, 1fr); gap: 0; align-items: start; }
 .fix li.cut { opacity: .55; }
-.fix .who { width: 100%; font-weight: var(--heads); text-overflow: ellipsis; }
+.fix .who { width: 100%; font: var(--label); text-overflow: ellipsis; }
 .play { min-height: var(--height); padding: 0; border: 0; background: none; color: var(--link); text-align: left; }
 .play:hover:not(:disabled) { text-decoration: underline; }
 .play:disabled { color: var(--soft); cursor: default; }

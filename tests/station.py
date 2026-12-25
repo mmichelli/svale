@@ -127,11 +127,11 @@ def assistant(d):
     return f"{len(names)} tools"
 def words(d):
     """Names the captions should get right: the room's, the meeting's, and those that come during it."""
-    s = Station(d, 'words = ["møtet satt = møtet lovlig satt", "budsjettet = feil"]\n' + PROFILE); c = s.c; c.until("read", lambda x: x["organisation"])
-    c.ask("new", ok=False, title="M", words=["a ="]); c.ask("new", title="M", agenda=["A"], words=["budsjettet = årsbudsjettet"]); c.at("idle"); c.until("a picture", lambda x: x["cameras"].get("a")); c.go("active")
-    c.ask("words", words=["budsjettet = årsbudsjettet", "Formannskabet"]); c.until("three lines", lambda x: x["line_count"] >= 3); said = [l["text"] for l in c.state["lines"][:3]]
-    assert said == ["Da er møtet lovlig satt, og jeg ønsker velkommen til kommunestyret.", "Første sak er årsbudsjettet for neste år.", "Jeg viser til innstillingen fra formannskapet."], said
-    s.p.kill(); s.p.wait(); s.start(); c = s.c; c.until("kept", lambda x: x["meeting"]["words"] == ["budsjettet = årsbudsjettet", "Formannskabet"]); return "three lines right"
+    s = Station(d, 'words = ["fullt program = tettpakket program", "på nett = feil"]\n' + PROFILE); c = s.c; c.until("read", lambda x: x["organisation"])
+    c.ask("new", ok=False, title="M", words=["a ="]); c.ask("new", title="M", agenda=["A"], words=["på nett = på internett"]); c.at("idle"); c.until("a picture", lambda x: x["cameras"].get("a")); c.go("active")
+    c.ask("words", words=["på nett = på internett", "Kystkonferansn"]); c.until("three lines", lambda x: x["line_count"] >= 3); said = [l["text"] for l in c.state["lines"][:3]]
+    assert said == ["Velkommen til Kystkonferansen, alle sammen.", "Vi har et tettpakket program foran oss i dag.", "Dere som følger oss på internett, finner programmet ved siden av bildet."], said
+    s.p.kill(); s.p.wait(); s.start(); c = s.c; c.until("kept", lambda x: x["meeting"]["words"] == ["på nett = på internett", "Kystkonferansn"]); return "three lines right"
 def profile(d):
     """A profile that is broken while in use, and put right."""
     s = Station(d, None); c = s.c; assert not c.ask("check")["result"]["ready"]; c.ask("new", ok=False, title="M")

@@ -15,7 +15,7 @@ pub fn all() -> Vec<Op> {
     let list = |about: &str| json!({"type": "array", "items": {"type": "string"}, "description": about});
     let ms = |about: &str| json!({"type": "integer", "description": about});
     let item = json!({"type": "object", "properties": {"title": {"type": "string"}, "at_ms": {"type": ["integer", "null"], "description": "When it began, in milliseconds from the start of the meeting"}}, "required": ["title"]});
-    let plan = json!({"title": text("Such as Kommunestyret"), "at": ms("When it begins, in milliseconds since 1970 (UTC)"), "room": text("Where"), "agenda": list("The items' names in order"),
+    let plan = json!({"title": text("Such as All-hands, or Lecture 4"), "at": ms("When it begins, in milliseconds since 1970 (UTC)"), "room": text("Where"), "agenda": list("The items' names in order"),
         "words": list("Names of people and places the captions should get right; or \"heard = right\""), "cancelled": {"type": "boolean"}});
     let passage = json!({"from_ms": ms("Milliseconds from the start of the meeting"), "to_ms": ms("Milliseconds from the start of the meeting")});
     let kinds = format!("Leave out for all. {}. meeting.* is all that begin so.", KINDS.iter().map(|(k, about)| format!("{k}: {about}")).collect::<Vec<_>>().join("; "));

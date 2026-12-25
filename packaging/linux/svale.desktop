@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Svale
-Comment=Film, caption and archive council meetings
-Comment[nb]=Film, tekst og arkiver kommunestyremøter
-Keywords=meeting;council;stream;captions;
-Keywords[nb]=møte;kommunestyre;sending;teksting;
+Comment=Send a meeting out with captions, and keep it
+Comment[nb]=Send et møte ut med teksting, og ta vare på det
+Keywords=meeting;lecture;conference;stream;captions;
+Keywords[nb]=møte;forelesning;konferanse;sending;teksting;
 Exec=svale
 Icon=no.swiftner.Svale
 Categories=Office;
