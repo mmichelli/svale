@@ -144,6 +144,7 @@ enum Does { Run(&'static str), Ask(Value) }
 /// What fits `typed`, best first.  The items and the people come with the actions once something is typed.
 fn lines(ui: &Ui, what: Find, typed: &str) -> Vec<Line> {
     let state = ui.now.borrow();
+    let as_typed = typed.split_whitespace().collect::<Vec<_>>().join(" ");
     let typed = typed.trim().to_lowercase();
     let wants = |id: &str, only: Find| keys::can(id, &state) && (what == only || what == Find::All && !typed.is_empty());
     let mut all = Vec::new();
@@ -165,6 +166,10 @@ fn lines(ui: &Ui, what: Find, typed: &str) -> Vec<Line> {
         if what == Find::Speakers { add(t("Nobody chosen"), String::new(), json!({"cmd": "speaker", "mic": ""})) }
     }
     all.sort_by_key(|l| l.fits);
+    // Somebody who has no seat, last.
+    if what == Find::Speakers && as_typed.chars().count() > 1 && !all.iter().any(|l| l.title.to_lowercase() == typed) {
+        all.push(Line { fits: 0, title: fill("{}, who has no seat", &[&as_typed]), aside: t("As typed"), does: Does::Ask(json!({"cmd": "speaker", "name": as_typed})) });
+    }
     all
 }
 

@@ -64,7 +64,7 @@ fn everywhere(ui: &Rc<Ui>) {
 }
 
 fn build(app: &adw::Application, dir: PathBuf) {
-    let win = adw::ApplicationWindow::builder().application(app).title("Svale").default_width(1280).default_height(800).width_request(720).height_request(520).build();
+    let win = adw::ApplicationWindow::builder().application(app).title("Svale").default_width(1280).default_height(800).width_request(640).height_request(600).build();
     win.add_css_class("svale");
     let (toasts, stack) = (adw::ToastOverlay::new(), gtk::Stack::builder().vhomogeneous(false).transition_type(gtk::StackTransitionType::None).build());
     // The page is made once there is a station to ask, and hears it through here.
@@ -100,6 +100,15 @@ fn build(app: &adw::Application, dir: PathBuf) {
         let (u, u2) = (ui.clone(), ui.clone());
         b.connect_apply(move |_| commands::narrow(&u, true));
         b.connect_unapply(move |_| commands::narrow(&u2, false));
+        win.add_breakpoint(b);
+    }
+    // Half a screen, beside the minutes.  Of two that fit, the last one counts, so it does the work of both.
+    if let Ok(small) = adw::BreakpointCondition::parse("max-width: 960px") {
+        let b = adw::Breakpoint::new(small);
+        let set = { let (u, m, p) = (ui.clone(), meeting.clone(), prepare.clone()); move |yes| { commands::narrow(&u, yes); m.small(yes); p.small(yes) } };
+        let back = set.clone();
+        b.connect_apply(move |_| set(true));
+        b.connect_unapply(move |_| back(false));
         win.add_breakpoint(b);
     }
 
@@ -159,8 +168,10 @@ pub fn days_to(ms: i64) -> Option<i64> {
     // A day may be an hour longer or shorter.
     Some((midnight(local(ms)?)? - midnight(glib::DateTime::now_local().ok()?)? + 12 * 3600).div_euclid(24 * 3600))
 }
+/// Hours and minutes.
+pub fn at(ms: i64) -> String { local(ms).and_then(|d| Some(d.format("%H:%M").ok()?.into())).unwrap_or_default() }
 /// Hours and minutes of a time that is today.
-pub fn at_today(ms: i64) -> Option<String> { local(ms).filter(|_| days_to(ms) == Some(0)).and_then(|d| Some(d.format("%H:%M").ok()?.into())) }
+pub fn at_today(ms: i64) -> Option<String> { (days_to(ms) == Some(0)).then(|| at(ms)) }
 /// "Today at 18:00", or "Thursday 14 January at 18:00".
 pub fn when(ms: i64) -> String {
     let Some(d) = local(ms) else { return String::new() };

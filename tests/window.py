@@ -55,6 +55,15 @@ def closed(out, d, s, screen):
     press(screen, "ctrl+1", "Up"); screen.shot(f"{out}/c3b.png"); press(screen, "Return"); c.at("active"); time.sleep(1); screen.shot(f"{out}/c4.png"); c.go("ended"); time.sleep(2); screen.shot(f"{out}/c5.png")
     c.ask("new", title="Formannskapet", agenda=AGENDA, words=["Elvebakken"]); c.at("idle"); time.sleep(1); press(screen, "ctrl+shift+p", "=forkast", "Return"); time.sleep(1); screen.shot(f"{out}/c6.png"); press(screen, "Up", "Return"); c.at("ended"); time.sleep(1.5); screen.shot(f"{out}/c7.png")
     press(screen, "ctrl+Return"); c.at("idle"); m = c.state["meeting"]; assert (m["title"], len(m["agenda"]), m["words"]) == ("Formannskapet", len(AGENDA), ["Elvebakken"]), m; return [w]
+def during(out, d, s, screen):
+    """A meeting as the clerk works in it: a wrong item taken back, a guest without a seat, the last item, and a window beside the minutes."""
+    c = s.c; w = window(d, screen); time.sleep(4); c.ask("new", title="Formannskapet", agenda=AGENDA[:4]); c.at("idle"); c.go("active"); on = lambda what, item: c.until(what, lambda x: x["meeting"]["item"] == item); at = lambda n: c.state["meeting"]["agenda"][n - 1]["at_ms"]
+    press(screen, "Next"); on("the first", 1); press(screen, "ctrl+g", "Down", "Return"); on("the wrong one", 3); time.sleep(.5); screen.shot(f"{out}/d1.png"); assert at(3); press(screen, "ctrl+z"); on("taken back", 1); assert at(1) and not at(3); time.sleep(.5); screen.shot(f"{out}/d2.png")
+    press(screen, "ctrl+z"); time.sleep(.5); on("still there", 1); press(screen, "ctrl+t", "=Berit Gjest"); screen.shot(f"{out}/d3.png"); press(screen, "Return"); c.until("the guest", lambda x: x["speaking"] == "name:Berit Gjest"); c.until("a line of the guest's", lambda x: x["lines"] and x["lines"][-1]["speaker"] == "Berit Gjest", 40); time.sleep(1); screen.shot(f"{out}/d4.png")
+    press(screen, "Next", "Next", "Next"); on("the last", 4); time.sleep(.5); screen.shot(f"{out}/d5.png")
+    sock = next(f for f in os.listdir(screen.run) if f.startswith("sway-ipc"))
+    for n, size in ((6, "960x800"), (7, "640x800"), (8, "640x600"), (9, "1920x1080")): subprocess.run(["swaymsg", "-s", f"{screen.run}/{sock}", f"output HEADLESS-1 resolution {size}"], env=screen.env, check=True, stdout=subprocess.DEVNULL); time.sleep(1.5); screen.shot(f"{out}/d{n}.png")
+    c.go("ended"); return [w]
 def plans(out, d, s, screen):
     """Today's meeting is in the form by itself; what the clerk has written is not written over."""
     import server; from server import Relay
@@ -88,7 +97,7 @@ def run(out, f, profile):
         screen.close(); s.p.terminate(); s.p.wait()
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True); bad = 0
-    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE), (closed, PROFILE), (plans, PROFILE)):
+    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE), (closed, PROFILE), (plans, PROFILE), (during, PROFILE)):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             try: run(sys.argv[1], f, p)
             except Exception as e: bad = 1; print("FAILED", f.__name__, "-", repr(e)[:900])

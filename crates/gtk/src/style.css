@@ -12,6 +12,9 @@
 .band .more { font-size: 1.0625rem; }
 .band .clock { font-size: 1.836rem; font-weight: 700; font-feature-settings: "tnum"; }
 .band .watching { font-weight: 700; }
+.band.small { padding: 8px 14px; }
+.band.small .what { font-size: 1.836rem; }
+.band.small .clock { font-size: 1.275rem; }
 .band.active { background: #A8321A; color: #fff; }
 .band.recess { background: #F2C14E; color: #131C2B; }
 .band.closed { background: #1B2F5B; color: #fff; }
@@ -62,3 +65,5 @@ levelbar block.full { background: #C22B12; }
 levelbar block.empty { background: alpha(currentColor, .16); }
 .plans > row { padding: 7px 12px; }
 .plans > row.now { font-weight: 700; box-shadow: inset 4px 0 @accent_bg_color; }
+/* What is said for a moment never covers what can be pressed. */
+toast { margin-bottom: 96px; }

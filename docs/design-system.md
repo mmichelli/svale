@@ -58,6 +58,16 @@ larger or smaller, and the computer's own text size is followed.
   and Enter means no.
 - A button that can do nothing now is dimmed, not gone: the others keep their places.
 
+## Room
+
+The agenda is what the clerk works with, and has most of the room. The picture,
+the sound and the captions stand beside it to be glanced at. Up to 960 px wide,
+which is half a screen, the picture goes and the rest stands in one column, so
+that the window can be kept beside the minutes. The least is 640 by 600.
+
+A change of item can be taken back for ten seconds, beside the heading and with
+Ctrl+Z. What is said for a moment never covers the bar.
+
 ## What is promised
 
 *Ready* is said only of what has been tried. Before a meeting is prepared the

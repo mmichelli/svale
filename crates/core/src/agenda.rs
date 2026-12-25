@@ -8,13 +8,16 @@ use serde_json::Value;
 const MISTAKE_MS: u64 = 30_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum To { Next, Previous, Item(usize), Nothing }
+pub enum To { Next, Previous, Item(usize), Nothing,
+    /// Back to where it was: the move was a mistake.
+    Undo(Option<usize>) }
 
 impl To {
-    /// `"next"`, `"previous"`, an item's number, or null for none.
+    /// `"next"`, `"previous"`, an item's number, or null for none; `{"undo": 3}` takes a move back to where it was.
     pub fn read(v: &Value) -> Result<To, String> {
         match v {
             Value::Null => Ok(To::Nothing),
+            Value::Object(o) if o.contains_key("undo") => match To::read(&o["undo"])? { To::Nothing => Ok(To::Undo(None)), To::Item(n) => Ok(To::Undo(Some(n))), _ => Err("Say which item it was on.".into()) },
             Value::String(s) if s == "next" => Ok(To::Next),
             Value::String(s) if s == "previous" => Ok(To::Previous),
             v => v.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| *n > 0).map(To::Item).ok_or("Say \"next\", \"previous\", or an item's number, counted from 1.".into()),
@@ -29,17 +32,17 @@ pub fn go(agenda: &mut [Item], now: &mut Option<usize>, to: To, on_air: Option<u
     let last = agenda.len();
     if last == 0 { return Err("The agenda is empty.".into()) }
     let new = match to {
-        To::Nothing => None,
-        To::Item(n) if n <= last => Some(n),
-        To::Item(n) => return Err(format!("There is no item {n}. The last is {last}.")),
+        To::Nothing | To::Undo(None) => None,
+        To::Item(n) | To::Undo(Some(n)) if n <= last => Some(n),
+        To::Item(n) | To::Undo(Some(n)) => return Err(format!("There is no item {n}. The last is {last}.")),
         To::Next if *now == Some(last) => return Err("This is the last item.".into()),
         To::Next => Some(now.map_or(1, |n| n + 1)),
         To::Previous => Some(now.filter(|n| *n > 1).ok_or("There is no item before this one.")? - 1),
     };
-    if let (Some(old), Some(n), Some(at)) = (*now, new, on_air) {
+    if let (Some(old), Some(at)) = (*now, on_air) {
         // The one that was reached by mistake has not been treated yet.
         let left = &mut agenda[old - 1].at_ms;
-        if n < old && left.is_some_and(|t| at.saturating_sub(t) < MISTAKE_MS) { *left = None }
+        if (matches!(to, To::Undo(_)) || new.is_some_and(|n| n < old)) && left.is_some_and(|t| at.saturating_sub(t) < MISTAKE_MS) { *left = None }
     }
     *now = new;
     begin(agenda, *now, on_air);
@@ -93,6 +96,21 @@ mod tests {
         go(&mut a, &mut now, To::Next, Some(1000)).unwrap();
         go(&mut a, &mut now, To::Previous, Some(9000)).unwrap();
         assert_eq!(times(&a), [Some(9000), None, None]);
+    }
+
+    #[test]
+    fn a_leap_back_that_is_undone_leaves_nothing_either() {
+        let (mut a, mut now) = (three(), Some(3));
+        a[2].at_ms = Some(1000);
+        go(&mut a, &mut now, To::Item(1), Some(90_000)).unwrap();
+        go(&mut a, &mut now, To::read(&serde_json::json!({"undo": 3})).unwrap(), Some(95_000)).unwrap();
+        assert_eq!((now, times(&a)), (Some(3), vec![None, None, Some(1000)]));
+        // The very first move, too.
+        let (mut a, mut now) = (three(), None);
+        go(&mut a, &mut now, To::Next, Some(5)).unwrap();
+        go(&mut a, &mut now, To::read(&serde_json::json!({"undo": null})).unwrap(), Some(900)).unwrap();
+        assert_eq!((now, times(&a)), (None, vec![None; 3]));
+        assert!(To::read(&serde_json::json!({"undo": "next"})).is_err());
     }
 
     #[test]

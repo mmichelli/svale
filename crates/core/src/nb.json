@@ -319,5 +319,13 @@
 "October": "oktober",
 "November": "november",
 "December": "desember",
-"Another meeting": "Et annet møte"
+"Another meeting": "Et annet møte",
+"{}, who has no seat": "{}, som ikke har plass",
+"As typed": "Som skrevet",
+"Undo: back to item {}": "Angre: tilbake til sak {}",
+"Undo": "Angre",
+"That name is too long.": "Navnet er for langt.",
+"Say which item it was on.": "Si hvilken sak det var på.",
+"Undo the change of item": "Angre bytte av sak",
+"There is nothing to undo.": "Det er ingenting å angre."
 }

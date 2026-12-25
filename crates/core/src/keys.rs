@@ -33,6 +33,7 @@ pub const ACTIONS: &[Action] = &[
     // Page Down and Page Up are also what a presenter's clicker sends.
     action("next", "Next item", "pagedown"),
     action("previous", "Go back one item", "pageup"),
+    action("undo", "Undo the change of item", "mod+z"),
     action("item", "Go to an item", "mod+g"),
     action("speaker", "Choose who is speaking", "mod+t"),
     action("agenda", "Change the agenda", "mod+e"),
@@ -67,9 +68,9 @@ pub fn can(id: &str, state: &Value) -> bool {
         "closed" => under_way && wanted != "closed",
         "next" => under_way && item < items,
         "previous" => under_way && item > 1,
-        "item" => under_way && items > 0,
-        "speaker" => under_way && state["seats"].as_array().is_some_and(|s| !s.is_empty()),
-        "agenda" | "end" => under_way,
+        "item" | "undo" => under_way && items > 0,
+        // Somebody without a seat can speak too.
+        "speaker" | "agenda" | "end" => under_way,
         "new" | "practise" => known && !under_way,
         "check" => !under_way,
         _ => true,
@@ -297,10 +298,10 @@ mod tests {
         let room = |wanted: &str, item: Option<u64>| json!({"municipality": "Svaledal", "seats": [{}], "meeting": {"wanted": wanted, "agenda": [1, 2], "item": item}});
         assert_eq!(offered(json!({"municipality": "Svaledal"})), ["new", "practise"]);
         assert_eq!(offered(room("ended", None)), ["new", "practise"]);
-        assert_eq!(offered(room("idle", None)), ["live", "closed", "next", "item", "speaker", "agenda", "end"]);
-        assert_eq!(offered(room("active", Some(1))), ["recess", "closed", "next", "item", "speaker", "agenda", "end"]);
-        assert_eq!(offered(room("recess", Some(2))), ["live", "closed", "previous", "item", "speaker", "agenda", "end"]);
-        assert_eq!(offered(room("closed", Some(2))), ["live", "recess", "previous", "item", "speaker", "agenda", "end"]);
+        assert_eq!(offered(room("idle", None)), ["live", "closed", "next", "undo", "item", "speaker", "agenda", "end"]);
+        assert_eq!(offered(room("active", Some(1))), ["recess", "closed", "next", "undo", "item", "speaker", "agenda", "end"]);
+        assert_eq!(offered(room("recess", Some(2))), ["live", "closed", "previous", "undo", "item", "speaker", "agenda", "end"]);
+        assert_eq!(offered(room("closed", Some(2))), ["live", "recess", "previous", "undo", "item", "speaker", "agenda", "end"]);
         assert!(can("check", &Value::Null) && !can("check", &room("active", None)));
     }
 

@@ -17,6 +17,8 @@ const LOW: u64 = 4 << 30;
 const HELD: usize = 10 * 60 * 100;
 /// How many lines the server is sent at a time.
 const LINES: usize = 200;
+/// Before the name of a speaker who has no seat, where a microphone would stand.
+const GUEST: &str = "name:";
 /// Louder than this is sound from the room, and not only the noise of an open line, in dBFS.
 const SOUND: f64 = -55.0;
 /// A planned meeting can still be chosen this long after it should have begun.
@@ -223,7 +225,12 @@ impl Station {
                 return Ok(json!({"saved": true}));
             }
             "still_here" => self.sound_now(),
-            "speaker" => { let mic = text("mic"); self.speaker(if mic.is_empty() { None } else { Some(mic) }) }
+            "speaker" => {
+                let name = text("name").split_whitespace().collect::<Vec<_>>().join(" ");
+                if name.chars().count() > 80 { return Err("That name is too long.".into()) }
+                let mic = if name.is_empty() { text("mic") } else { format!("{GUEST}{name}") };
+                self.speaker(if mic.is_empty() { None } else { Some(mic) })
+            }
             "mic" => { let (mic, open) = (text("mic"), v["open"].as_bool().unwrap_or(false)); self.microphone(&mic, open) }
             "state" => return Ok(self.state()),
             "check" => return Ok(self.check()),
@@ -430,7 +437,13 @@ impl Station {
             let both = to.min(end).saturating_sub((*from).max(start));
             if both > 0 && !mic.is_empty() { *best.entry(mic).or_default() += both }
         }
-        best.into_iter().max_by_key(|b| b.1).and_then(|(m, _)| self.profile.as_ref()?.seat(m)).map_or(String::new(), |s| s.speaker_name.clone())
+        best.into_iter().max_by_key(|b| b.1).and_then(|(m, _)| self.name_of(m)).map_or(String::new(), |n| n.0)
+    }
+
+    /// The name and title of whoever a microphone belongs to, or of somebody without a seat.
+    fn name_of(&self, mic: &str) -> Option<(String, String)> {
+        if let Some(name) = mic.strip_prefix(GUEST) { return Some((name.into(), String::new())) }
+        self.profile.as_ref()?.seat(mic).map(|s| (s.speaker_name.clone(), s.title_or_party.clone()))
     }
 
     // ---- who speaks, and what is shown ----
@@ -454,9 +467,10 @@ impl Station {
         let (Some(p), Some(m)) = (&self.profile, &self.media) else { return };
         let seat = self.director.speaking().and_then(|m| p.seat(m));
         // Nobody's name stands over the recess picture.
-        let svg = seat.filter(|_| self.rules.want() == State::Active).map_or(String::new(), |s| {
+        let named = self.director.speaking().and_then(|m| self.name_of(m));
+        let svg = named.filter(|_| self.rules.want() == State::Active).map_or(String::new(), |(name, title)| {
             let own = p.lower_third.as_ref().and_then(|f| std::fs::read_to_string(self.profile_dir.join(f)).ok());
-            profile::lower_third(own.as_deref().unwrap_or(PLAIN_BANNER), &s.speaker_name, &s.title_or_party)
+            profile::lower_third(own.as_deref().unwrap_or(PLAIN_BANNER), &name, &title)
         });
         m.tell(&media::Do::Banner { svg });
         m.tell(&media::Do::Gain { db: seat.map_or(0.0, |s| s.gain_offset_db) });

@@ -10,7 +10,7 @@ use svale_core::words::{fill, t};
 /// What stands in the form: a name, the agenda and the words.
 type Form = (String, Vec<String>, Vec<String>);
 
-pub struct Page { pub root: gtk::Box, ui: Rc<Ui>, plans: gtk::Box, planned: RefCell<Vec<Value>>, chosen: Cell<Option<i64>>, offered: Cell<Option<i64>>, filled: RefCell<Form>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, agenda: gtk::TextView, words: gtk::TextView, known: Cell<bool>, connected: Cell<bool>, idle: Cell<bool>, go: commands::Button, setup: commands::Button }
+pub struct Page { pub root: gtk::Box, ui: Rc<Ui>, plans: gtk::Box, planned: RefCell<Vec<Value>>, chosen: Cell<Option<i64>>, offered: Cell<Option<i64>>, filled: RefCell<Form>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, agenda: gtk::TextView, words: gtk::TextView, known: Cell<bool>, connected: Cell<bool>, idle: Cell<bool>, both: gtk::Box, side: gtk::Box, go: commands::Button, setup: commands::Button }
 
 pub fn items(view: &gtk::TextView) -> Vec<String> {
     let b = view.buffer();
@@ -59,7 +59,7 @@ impl Page {
         for b in [&all.button, &setup.button, &practise, &go.button] { bar.append(b) }
         let root = column(0); root.append(&page); root.append(&bar);
 
-        let me = Rc::new(Page { root, ui: ui.clone(), plans, planned: RefCell::default(), chosen: Cell::new(None), offered: Cell::new(None), filled: RefCell::new((title.text().into(), vec![], vec![])), before, checks, verdict, asked: Cell::new(false), title: title.clone(), agenda: agenda.clone(), words: words.clone(), known: Cell::new(false), connected: Cell::new(false), idle: Cell::new(false), go, setup });
+        let me = Rc::new(Page { root, ui: ui.clone(), plans, planned: RefCell::default(), chosen: Cell::new(None), offered: Cell::new(None), filled: RefCell::new((title.text().into(), vec![], vec![])), before, checks, verdict, asked: Cell::new(false), title: title.clone(), agenda: agenda.clone(), words: words.clone(), known: Cell::new(false), connected: Cell::new(false), idle: Cell::new(false), both, side, go, setup });
         // GTK does not go from an entry back into a list.
         let back = gtk::EventControllerKey::new();
         back.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -176,6 +176,12 @@ impl Page {
         let me = self.clone();
         d.connect_response(None, move |_, r| { if r == "yes" { me.fill(id, form.clone()) } me.list(); me.title.grab_focus(); });
         d.present(Some(&self.ui.win));
+    }
+
+    /// With little room what is to be checked stands under the form.
+    pub fn small(&self, yes: bool) {
+        self.both.set_orientation(if yes { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+        self.side.set_size_request(if yes { -1 } else { 380 }, -1);
     }
 
     /// A meeting stands ready, and may be dropped.

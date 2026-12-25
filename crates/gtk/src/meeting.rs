@@ -16,13 +16,14 @@ pub struct Page {
     says: gtk::Box, says_key: RefCell<String>,
     picture: gtk::Picture, sound: gtk::LevelBar, speech: gtk::LevelBar, silent: gtk::Label, heard: Cell<Instant>,
     go: Vec<commands::Button>, speaker: gtk::DropDown, seats: RefCell<Vec<Option<String>>>, seats_key: RefCell<String>, quiet_speaker: Cell<bool>, live_since: Cell<Option<Instant>>,
-    agenda: gtk::ListBox, agenda_key: RefCell<String>, next: commands::Button, item: Cell<Option<u64>>,
+    agenda: gtk::ListBox, agenda_key: RefCell<String>, next: commands::Button, item: Cell<Option<u64>>, finish: commands::Button, taken_back: Cell<bool>, undo: gtk::Button, from: Cell<Option<Option<u64>>>, moved: Cell<u32>, frame: gtk::AspectFrame, both: gtk::Box, right: gtk::Box, meters: [gtk::Box; 2], captions_head: gtk::Label, small: Cell<bool>,
     captions: gtk::Box, captions_scroll: gtk::ScrolledWindow, captions_key: RefCell<String>, now: RefCell<Value>,
 }
 
 /// Somebody with a seat, as they are named in a list.
 pub fn person(seat: &Value) -> String { [seat["name"].as_str(), seat["title"].as_str()].into_iter().flatten().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ") }
-fn clock(ms: u64) -> String { let s = ms / 1000; if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) } }
+/// How wide the picture and what is under it are.
+const SIDE: i32 = 440;
 fn meter(name: &str) -> (gtk::Box, gtk::LevelBar) {
     let bar = gtk::LevelBar::builder().min_value(0.0).max_value(60.0).hexpand(true).valign(gtk::Align::Center).build();
     // A voice sits between -30 and -12 dBFS; above -6 it is about to break.
@@ -49,7 +50,7 @@ impl Page {
 
         let says = column(8);
         let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).css_classes(["picture"]).build();
-        let frame = gtk::AspectFrame::builder().ratio(16.0 / 9.0).obey_child(false).yalign(0.0).child(&picture).vexpand(true).build();
+        let frame = gtk::AspectFrame::builder().ratio(16.0 / 9.0).obey_child(false).yalign(0.0).child(&picture).height_request(248).build();
         let ((in_row, sound), (speech_row, speech)) = (meter(&t("Sound in")), meter(&t("What the captions hear")));
         let silent = label(&t("No sound comes in. Check the mixer.")); silent.add_css_class("say"); silent.set_visible(false);
         let end = commands::button(ui, "end", &t("End the meeting"), &[]);
@@ -58,14 +59,14 @@ impl Page {
         speaker.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
         let who = row(12);
         let l = label(&t("Speaking")); l.set_mnemonic_widget(Some(&speaker)); who.append(&l); who.append(&speaker); who.append(&end.button);
-        let left = column(12);
-        for w in [frame.upcast_ref::<gtk::Widget>(), in_row.upcast_ref(), speech_row.upcast_ref(), who.upcast_ref()] { left.append(w) }
-        left.set_hexpand(true);
-
         let agenda = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["agenda", "boxed-list"]).build();
-        let agenda_scroll = gtk::ScrolledWindow::builder().child(&agenda).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).min_content_height(120).max_content_height(400).build();
+        let agenda_scroll = gtk::ScrolledWindow::builder().child(&agenda).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).min_content_height(120).build();
         let change = commands::icon(ui, "agenda", "document-edit-symbolic", &t("Change the agenda"));
-        let head = row(8); let h = label(&t("Agenda")); h.add_css_class("title-3"); h.set_hexpand(true); head.append(&h); head.append(&change);
+        // Beside the heading, and not over anything that is pressed.
+        let undo = gtk::Button::builder().css_classes(["pill"]).action_name("win.undo").tooltip_text("Ctrl Z").visible(false).build();
+        let head = row(8); head.set_height_request(36); let h = label(&t("Agenda")); h.add_css_class("title-3"); h.set_hexpand(true); head.append(&h); head.append(&undo); head.append(&change);
+        // The agenda is what the clerk works with, and has most of the room.
+        let left = column(10); left.append(&who); left.append(&head); left.append(&agenda_scroll); left.set_hexpand(true);
         let captions = column(0); captions.add_css_class("captions");
         let captions_scroll = gtk::ScrolledWindow::builder().child(&captions).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(150).build();
         let ch = label(&t("Captions")); ch.add_css_class("title-3"); ch.set_margin_top(8);
@@ -77,8 +78,8 @@ impl Page {
         let ready_scroll = gtk::ScrolledWindow::builder().child(&ready).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(150).build();
         ready_part.append(&rh); ready_part.append(&ready_scroll);
         let right = column(10);
-        for w in [head.upcast_ref::<gtk::Widget>(), agenda_scroll.upcast_ref(), ready_part.upcast_ref(), words_part.upcast_ref()] { right.append(w) }
-        right.set_size_request(480, -1); right.set_hexpand(false);
+        for w in [frame.upcast_ref::<gtk::Widget>(), in_row.upcast_ref(), speech_row.upcast_ref(), ready_part.upcast_ref(), words_part.upcast_ref()] { right.append(w) }
+        right.set_size_request(SIDE, -1); right.set_hexpand(false);
         let both = row(24); both.append(&left); both.append(&right); both.set_vexpand(true);
         let body = column(12); body.append(&says); body.append(&silent); body.append(&both);
         body.set_margin_top(16); body.set_margin_bottom(16); body.set_margin_start(20); body.set_margin_end(20);
@@ -87,18 +88,26 @@ impl Page {
         let go: Vec<commands::Button> = [("live", "active"), ("recess", "recess"), ("closed", "closed")].into_iter().map(|(id, to)| commands::button(ui, id, "", &["go", to])).collect();
         let next = commands::button(ui, "next", "", &["suggested-action"]);
         next.button.set_hexpand(true);
+        // After the last item there is one thing left to do.
+        let finish = commands::button(ui, "end", &t("End the meeting"), &["finish"]);
+        finish.button.set_hexpand(true); finish.button.set_visible(false);
         let back = commands::icon(ui, "previous", "go-previous-symbolic", &t("Go back one item"));
         let every = commands::icon(ui, "palette", "system-search-symbolic", &t("Show all commands"));
-        for b in go.iter().map(|b| &b.button).chain([&back, &next.button, &every]) { bar.append(b) }
+        for b in go.iter().map(|b| &b.button).chain([&back, &next.button, &finish.button, &every]) { bar.append(b) }
         let root = column(0); root.append(&band); root.append(&body); root.append(&bar);
 
         let me = Rc::new(Page { root, ui: ui.clone(), band, what, more, watching, clock, since, sign, end, ready, ready_part, words_part, ready_key: RefCell::default(), says, says_key: RefCell::default(), picture, sound, speech, silent, heard: Cell::new(Instant::now()),
             go, speaker: speaker.clone(), seats: RefCell::default(), seats_key: RefCell::default(), quiet_speaker: Cell::new(false), live_since: Cell::new(None), agenda, agenda_key: RefCell::default(), next,
-            item: Cell::new(None), captions, captions_scroll, captions_key: RefCell::default(), now: RefCell::new(Value::Null) });
+            item: Cell::new(None), finish, taken_back: Cell::new(false), undo, from: Cell::new(None), moved: Cell::new(0), frame, both, right, meters: [in_row, speech_row], captions_head: ch, small: Cell::new(false), captions, captions_scroll, captions_key: RefCell::default(), now: RefCell::new(Value::Null) });
         let my = me.clone();
         speaker.connect_selected_notify(move |d| if !my.quiet_speaker.get() { if let Some(mic) = my.seats.borrow().get(d.selected() as usize) { my.ui.ask(json!({"cmd": "speaker", "mic": mic.clone().unwrap_or_default()})) } });
         let my = me.clone();
         me.agenda.connect_row_activated(move |_, r| my.ui.ask(json!({"cmd": "item", "to": r.index() + 1})));
+        let my = me.clone();
+        on(ui, "undo", move |u| match my.from.take() {
+            Some(was) => { my.taken_back.set(true); my.undo.set_visible(false); u.ask(json!({"cmd": "item", "to": {"undo": was}, "from": my.item.get()})) }
+            None => u.say(&t("There is nothing to undo.")),
+        });
         for id in ["recess", "closed"] { on(ui, id, move |u| u.ask(json!({"cmd": "go", "to": id}))) }
         let my = me.clone(); on(ui, "live", move |_| my.live());
         on(ui, "item", |u| palette(u, Find::Items));
@@ -110,6 +119,28 @@ impl Page {
         let my = me.clone();
         glib::timeout_add_seconds_local(2, move || { if my.root.is_mapped() { my.tell_time(); let idle = my.now.borrow()["meeting"]["wanted"] == "idle"; if my.live_since.get().is_some() || idle { let s = my.now.borrow().clone(); my.show(&s) } } glib::ControlFlow::Continue });
         me
+    }
+
+    /// Small enough to stand beside the minutes: how the room stands, the agenda, and the last that was said.
+    pub fn small(&self, yes: bool) {
+        self.small.set(yes);
+        self.both.set_orientation(if yes { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+        self.right.set_size_request(if yes { -1 } else { SIDE }, -1);
+        self.frame.set_visible(!yes); self.captions_head.set_visible(!yes); self.meters[1].set_visible(!yes);
+        self.captions_scroll.set_min_content_height(if yes { 76 } else { 100 });
+        if yes { self.band.add_css_class("small") } else { self.band.remove_css_class("small") }
+        self.sign.set_pixel_size(if yes { 28 } else { 40 });
+    }
+
+    /// For ten seconds after the item has changed it can be taken back with one press.
+    fn may_undo(self: &Rc<Self>, was: Option<u64>) {
+        self.from.set(Some(was));
+        self.undo.set_label(&match was { Some(n) => fill("Undo: back to item {}", &[&n]), None => t("Undo") });
+        self.undo.set_visible(true);
+        let no = self.moved.get().wrapping_add(1);
+        self.moved.set(no);
+        let me = self.clone();
+        glib::timeout_add_seconds_local_once(10, move || if me.moved.get() == no { me.from.set(None); me.undo.set_visible(false) });
     }
 
     /// From the item the clerk sees, so that it moves once however many press.
@@ -231,6 +262,7 @@ impl Page {
         // One thing at a time is the likely one: to go on air, and then the next item.
         self.next.mark("suggested-action", wanted == "active");
         let idle = wanted == "idle";
+        self.finish.call(&t(if practice { "End the practice" } else { "End the meeting" }));
         self.end.call(&t(if practice { "End the practice" } else if idle { "Drop the meeting" } else { "End the meeting" }));
         self.ready_part.set_visible(idle); self.words_part.set_visible(!idle);
         let key = m["ready"].to_string();
@@ -260,26 +292,31 @@ impl Page {
 
     fn seats(&self, s: &Value) {
         self.quiet_speaker.set(true);
-        let key = s["seats"].to_string();
+        // Somebody without a seat stands last in the list while they speak.
+        let guest = s["speaking"].as_str().and_then(|m| m.strip_prefix("name:"));
+        let key = json!([s["seats"], guest]).to_string();
         if *self.seats_key.borrow() != key {
             self.seats_key.replace(key);
             let all: Vec<&Value> = s["seats"].as_array().into_iter().flatten().collect();
-            let names: Vec<String> = std::iter::once(t("Nobody chosen")).chain(all.iter().map(|x| person(x))).collect();
+            let names: Vec<String> = std::iter::once(t("Nobody chosen")).chain(all.iter().map(|x| person(x))).chain(guest.map(String::from)).collect();
             self.speaker.set_model(Some(&gtk::StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>())));
-            self.seats.replace(std::iter::once(None).chain(all.iter().map(|x| x["mic"].as_str().map(String::from))).collect());
+            self.seats.replace(std::iter::once(None).chain(all.iter().map(|x| x["mic"].as_str().map(String::from))).chain(guest.map(|_| s["speaking"].as_str().map(String::from))).collect());
         }
         let on = self.seats.borrow().iter().position(|m| m.as_deref() == s["speaking"].as_str()).unwrap_or(0) as u32;
         if self.speaker.selected() != on { self.speaker.set_selected(on) }
         self.quiet_speaker.set(false);
     }
 
-    fn list(&self, m: &Value) {
-        let key = json!([m["agenda"], m["item"]]).to_string();
+    fn list(self: &Rc<Self>, m: &Value) {
+        let key = json!([m["id"], m["agenda"], m["item"], m["wanted"] == "idle"]).to_string();
         if *self.agenda_key.borrow() == key { return }
         self.agenda_key.replace(key);
         let all: Vec<&Value> = m["agenda"].as_array().into_iter().flatten().collect();
         let on = m["item"].as_u64();
-        self.item.set(on);
+        let was = self.item.replace(on);
+        // Another item of the same agenda: not a new meeting, nor a changed list.
+        let same = { let old = self.now.borrow(); old["meeting"]["id"] == m["id"] && old["meeting"]["agenda"].as_array().map(Vec::len) == Some(all.len()) };
+        if same && was != on && !self.taken_back.replace(false) { self.may_undo(was) } else { self.from.set(None); self.undo.set_visible(false) }
         self.agenda.remove_all();
         self.agenda.set_placeholder(Some(&{ let l = label(&t("No agenda. Paste it in when you have it.")); l.set_margin_top(16); l.set_margin_bottom(16); l.set_margin_start(12); l }));
         let mut here = None;
@@ -288,13 +325,15 @@ impl Page {
             let n = label(&format!("{}", i + 1)); n.set_width_chars(2);
             let title = label(x["title"].as_str().unwrap_or_default()); title.set_hexpand(true);
             r.append(&n); r.append(&title);
-            if let Some(at) = x["at_ms"].as_u64() { let c = label(&clock(at)); c.add_css_class("time"); c.set_wrap(false); r.append(&c) }
+            if let Some(at) = x["at_ms"].as_u64() { let c = label(&crate::at((m["began"].as_u64().unwrap_or(0) + at) as i64)); c.add_css_class("time"); c.set_wrap(false); r.append(&c) }
             let line = gtk::ListBoxRow::builder().child(&r).build();
             if on == Some(i as u64 + 1) { line.add_css_class("now"); here = Some(line.clone()) }
             self.agenda.append(&line);
         }
         let title = |n: u64| all.get(n as usize - 1).and_then(|x| x["title"].as_str()).map(String::from);
         let words = match (on, title(on.unwrap_or(0) + 1)) { (_, None) => t("That was the last item"), (None, Some(x)) => fill("Begin with: {}", &[&x]), (_, Some(x)) => fill("Next: {}", &[&x]) };
+        let done = on.is_some() && on == Some(all.len() as u64) && m["wanted"] != "idle";
+        self.next.button.set_visible(!done); self.finish.button.set_visible(done); self.end.button.set_visible(!done);
         self.next.call(&if all.is_empty() { t("No agenda") } else { words });
         // The item is kept in view, once the list has its size.
         if let (Some(r), Some(v)) = (here, self.agenda.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>()) {
