@@ -36,12 +36,34 @@ function drawOne() {
   const cut = el("form", { class: "gate", style: null, onsubmit: e => { e.preventDefault(); const a = parse(from.value), b = parse(to.value); if (a == null || b == null) { say(t("bad_time"), true); return; } act(() => api(`/meetings/${one.id}/cuts`, "POST", { from_ms: Math.max(0, Math.round(meeting(a))), to_ms: Math.round(meeting(b)) }), load); } },
     el("h2", {}, t("cut_title")), el("p", {}, t("cut_help")), el("div", { class: "pair" }, el("label", { for: "from" }, t("from")), from, el("label", { for: "to" }, t("to")), to, el("button", { class: "do quiet" }, t("cut"))),
     ...one.cuts.map(c => el("div", { class: "pair" }, `${clock(c[0])}–${clock(c[1])}`, el("button", { class: "do quiet", type: "button", onclick: () => act(() => api(`/meetings/${one.id}/cuts`, "DELETE", { from_ms: c[0], to_ms: c[1] }), load) }, t("uncut")))));
+  // The agenda: a time that was missed, a title put right.
+  const items = el("ol", { class: "items" });
+  const keepItems = (next, after) => act(async () => { one.agenda = (await api(`/meetings/${one.id}/agenda`, "PUT", { was: one.agenda, agenda: next })).agenda; drawItems(); after?.(); });
+  const changed = (n, more) => one.agenda.map((i, k) => k === n ? { ...i, ...more } : i);
+  const there = ms => { const l = one.lines.findLast(l => l.video_ms != null && !l.cut && l.start_ms <= ms) ?? one.lines.find(l => l.video_ms != null && !l.cut); return l ? Math.max(0, l.video_ms + ms - l.start_ms) : null; };
+  const drawItems = () => items.replaceChildren(...one.agenda.map((i, n) => {
+    const at = i.at_ms == null ? null : there(i.at_ms);
+    return el("li", {}, el("input", { value: i.title, "aria-label": t("item_name", { n: n + 1 }), onchange: e => e.target.value.trim() ? keepItems(changed(n, { title: e.target.value })) : (e.target.value = i.title) }),
+      el("div", { class: "pair" }, at == null ? el("span", { class: "untimed" }, t("not_timed")) : el("button", { class: "play", type: "button", disabled: !ready, "aria-label": t("play", { t: clock(at) }), onclick: () => { playing = 0; video.currentTime = at / 1000; video.play(); } }, clock(at)),
+        el("button", { class: "do quiet", type: "button", disabled: !ready, "aria-label": t("starts_here_n", { n: n + 1 }), onclick: () => keepItems(changed(n, { at_ms: Math.max(0, Math.round(meeting(video.currentTime * 1000))) }), () => items.children[n]?.querySelector(".do")?.focus()) }, t("starts_here")),
+        i.at_ms == null ? null : el("button", { class: "do quiet", type: "button", "aria-label": t("no_time_n", { n: n + 1 }), onclick: () => keepItems(changed(n, { at_ms: null })) }, t("no_time"))));
+  }));
+  drawItems();
+  const agenda = one.withdrawn || one.state !== "ended" ? null : el("section", { class: "agenda-fix" }, el("h2", {}, t("cases")), one.agenda.length ? el("p", {}, t("cases_help")) : null, items,
+    el("button", { class: "do quiet", type: "button", onclick: () => keepItems([...one.agenda, { title: t("new_item"), at_ms: null }], () => { const i = items.lastElementChild.querySelector("input"); i.focus(); i.select(); }) }, t("add_item")));
+  // One name for another, everywhere.  How many is said before anything is changed.
+  const wrong = el("input", { id: "wrong", autocomplete: "off" }), right = el("input", { id: "right", autocomplete: "off", list: "names" }), count = el("p", { role: "status" }), swap = el("button", { class: "do", disabled: true }, t("replace"));
+  let asked = 0;
+  wrong.addEventListener("input", () => { clearTimeout(asked); swap.disabled = true; count.textContent = ""; if (wrong.value.trim()) asked = setTimeout(async () => { const q = wrong.value; try { const n = (await api(`/meetings/${one.id}/replace`, "POST", { from: q, to: "", look: true })).lines.length; if (q === wrong.value) { count.textContent = n ? t("found_in", { n }) : t("found_none"); swap.disabled = !n; } } catch (e) { count.textContent = e.message; } }, 300); });
+  const change = el("form", { class: "swap", onsubmit: e => { e.preventDefault(); if (swap.disabled) return; if (!right.value.trim()) { right.focus(); return; } act(() => api(`/meetings/${one.id}/replace`, "POST", { from: wrong.value, to: right.value }), load); } },
+    el("h2", {}, t("replace_title")), el("label", { for: "wrong" }, t("replace_from")), wrong, el("label", { for: "right" }, t("replace_to")), right, count, el("div", {}, swap));
+  const unnamed = one.lines.filter(l => !l.speaker && !l.text.startsWith("[") && !l.cut).length;
   desk.replaceChildren(el("div", { class: "top" }, link("/rett", t("back")), el("h1", {}, one.title), el("p", { class: "left" }, due(one))), el("datalist", { id: "names" }, ...names.map(n => el("option", { value: n }))),
     el("div", { class: "desk" },
       el("div", {}, el("div", { class: "pair" }, el("button", { class: "do quiet", "aria-pressed": nameless, onclick: () => { nameless = !nameless; drawOne(); } }, t(nameless ? "all_lines" : "nameless"))), el("ul", { class: "fix" }, ...lines.map(row)),
         one.withdrawn || one.state !== "ended" ? null : cut, one.withdrawn || one.state !== "ended" ? null : el("div", { class: "gate" }, el("div", {}, el("button", { class: "do quiet", onclick: () => { const d = $("dialog"); d.returnValue = ""; d.showModal(); d.onclose = () => { if (d.returnValue === "yes") act(() => api(`/meetings/${one.id}/withdraw`, "POST", {}), load); }; } }, t("withdraw")))),
         one.log.length ? el("div", { class: "gate" }, el("h2", {}, t("log")), el("ul", {}, ...one.log.map(l => el("li", {}, `${day(l.at, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}: ${l.what}`)))) : null),
-      el("aside", {}, ready ? video : el("p", {}, one.withdrawn ? t("withdrawn") : one.waiting_for_recordings || one.state !== "ended" ? t("waiting") : t("making")), one.state === "ended" && !one.withdrawn ? el("button", { class: "do", disabled: !!one.captions_approved_at, onclick: () => act(() => api(`/meetings/${one.id}/captions/approve`, "POST", {}), load) }, t(one.captions_approved_at ? "approved" : "approve")) : null, state, el("a", { href: `/m/${one.id}` }, t("see")))));
+      el("aside", {}, ready ? video : el("p", {}, one.withdrawn ? t("withdrawn") : one.waiting_for_recordings || one.state !== "ended" ? t("waiting") : t("making")), one.state === "ended" && !one.withdrawn ? el("button", { class: "do", disabled: !!one.captions_approved_at, onclick: () => act(() => api(`/meetings/${one.id}/captions/approve`, "POST", {}), load) }, t(one.captions_approved_at ? "approved" : "approve")) : null, one.state === "ended" && !one.withdrawn && !one.captions_approved_at && unnamed ? el("p", {}, t(unnamed === 1 ? "unnamed_one" : "unnamed", { n: unnamed })) : null, state, el("a", { href: `/m/${one.id}` }, t("see")), agenda, one.withdrawn ? null : change)));
   if (!ready && one.state === "ended" && !one.withdrawn) setTimeout(() => { if (one && id() === one.id && !desk.contains(document.activeElement)) load(); }, 3000);
 }
 gate.addEventListener("submit", e => { e.preventDefault(); key = $("#key").value.trim(); $("#key").value = ""; load(); });

@@ -3,10 +3,13 @@ use crate::{archive, chamber::{admin, Refuse}, db::{now, secret, Place, Row}, ho
 use axum::{extract::{Path, State}, http::{HeaderMap, StatusCode}, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use svale_core::link::Item;
 
 type Answer = Result<Json<Value>, Refuse>;
 /// Captions have to be right this long after the recording is put out.
 const CAPTIONS_MS: u64 = 14 * 24 * 3600 * 1000;
+/// No meeting is longer.
+const WEEK_MS: u64 = 7 * 24 * 3600 * 1000;
 
 fn mine(app: &Shared, h: &HeaderMap, id: &str) -> Result<(Place, Row), Refuse> {
     let p = admin(app, h)?;
@@ -45,6 +48,27 @@ pub async fn correct(State(app): State<Shared>, h: HeaderMap, Path((id, i)): Pat
     if !app.db.correct(&id, i, tidy(c.text).as_deref(), tidy(c.speaker).as_deref())? { return Err(Refuse(StatusCode::NOT_FOUND, "There is no such line.".into())) }
     Ok(Json(json!({"ok": true})))
 }
+#[derive(Deserialize)]
+pub struct Agenda { was: Vec<Item>, agenda: Vec<Item> }
+/// The agenda after the meeting: a time that was missed, a title put right.
+/// During the meeting it is the chamber's.
+pub async fn agenda(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>, Json(mut a): Json<Agenda>) -> Answer {
+    let (p, m) = mine(&app, &h, &id)?;
+    if m.state != "ended" { return Err(no("The meeting is not over yet.")) }
+    for i in &mut a.agenda { i.title = i.title.split_whitespace().collect::<Vec<_>>().join(" ") }
+    if a.agenda.len() > 500 || a.agenda.iter().any(|i| i.title.is_empty() || i.title.len() > 1000 || i.at_ms.is_some_and(|t| t > WEEK_MS)) { return Err(bad("Every item needs a name, and a time within the meeting or none.")) }
+    if !app.db.set_agenda(p.id, &id, &a.was, &a.agenda)? { return Err(no("Somebody else has changed the agenda. Load the page again.")) }
+    Ok(Json(json!({"agenda": a.agenda})))
+}
+#[derive(Deserialize)]
+pub struct Replace { from: String, to: String, #[serde(default)] look: bool }
+/// One word or name for another in the whole meeting.  `look` only says in which lines.
+pub async fn replace(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>, Json(r): Json<Replace>) -> Answer {
+    mine(&app, &h, &id)?;
+    let (from, to) = (r.from.trim(), r.to.split_whitespace().collect::<Vec<_>>().join(" "));
+    if from.is_empty() || from.len() > 200 || to.len() > 200 || !r.look && to.is_empty() { return Err(bad("Write what is to be changed, and what it is to be.")) }
+    Ok(Json(json!({"lines": app.db.replace(&id, from, &to, r.look)?})))
+}
 pub async fn approve_captions(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>) -> Answer {
     let (p, m) = mine(&app, &h, &id)?;
     if m.state != "ended" { return Err(no("The meeting is not over yet.")) }
@@ -60,7 +84,7 @@ pub async fn uncut(State(app): State<Shared>, h: HeaderMap, Path(id): Path<Strin
 fn change_cuts(app: &Shared, h: &HeaderMap, id: &str, c: Passage, out: bool) -> Answer {
     let (_, m) = mine(app, h, id)?;
     if m.state != "ended" { return Err(no("A passage can be taken out when the meeting is over.")) }
-    if c.to_ms <= c.from_ms || c.to_ms > 7 * 24 * 3600 * 1000 { return Err(bad("The passage has to end after it begins.")) }
+    if c.to_ms <= c.from_ms || c.to_ms > WEEK_MS { return Err(bad("The passage has to end after it begins.")) }
     if !app.db.cut(id, (c.from_ms, c.to_ms), out)? { return Err(no(if out { "That passage is out already." } else { "That passage was not taken out." })) }
     Ok(Json(json!({"ok": true})))
 }

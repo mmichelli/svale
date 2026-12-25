@@ -2,7 +2,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::{path::Path, sync::{Mutex, MutexGuard}};
-use svale_core::{captions::Segment, link::Meeting, meeting::State};
+use svale_core::{captions::Segment, link::{Item, Meeting}, meeting::State};
 
 /// One entry for each version of the tables; a new one is added at the end.
 const STEPS: &[&str] = &["
@@ -20,7 +20,9 @@ CREATE INDEX events_of ON events(place, id);
 CREATE TABLE log(meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, at INTEGER NOT NULL, what TEXT NOT NULL);
 -- A line's number here is the meeting's n, times a million, and its own.
 CREATE VIRTUAL TABLE words USING fts5(text, speaker, tokenize='unicode61 remove_diacritics 0');
-", "ALTER TABLE meetings ADD COLUMN item INTEGER;"];
+", "ALTER TABLE meetings ADD COLUMN item INTEGER;",
+// Set once the municipality has changed the agenda itself: the chamber no longer does.
+"ALTER TABLE meetings ADD COLUMN agenda_own INTEGER NOT NULL DEFAULT 0;"];
 
 pub struct Db(Mutex<Connection>);
 #[derive(Debug, Clone)]
@@ -86,7 +88,7 @@ impl Db {
         // While it changes, the public is shown what was.
         let state = m.state.map_or_else(|| was.clone(), |s| state_name(s).to_string());
         t.execute("INSERT INTO meetings(id,place,local,title,began,state,agenda,files,open,item) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
-            ON CONFLICT(id) DO UPDATE SET title=?4,state=?6,agenda=CASE WHEN master THEN agenda ELSE ?7 END,files=?8,open=?9,item=?10",
+            ON CONFLICT(id) DO UPDATE SET title=?4,state=?6,agenda=CASE WHEN master OR agenda_own THEN agenda ELSE ?7 END,files=?8,open=?9,item=?10",
             params![id, p.id, m.id, m.title, m.began as i64, state, js(&m.agenda), js(&m.files), m.open, on])?;
         if on != was_on { say(&t, p.id, "agenda.item", &serde_json::json!({"meeting": id, "item": on, "title": m.item.and_then(|n| m.agenda.get(n - 1)).map(|i| &i.title)}))? }
         if state != was {
@@ -186,6 +188,37 @@ impl Db {
         let mut s = c.prepare_cached("SELECT i,start_ms,end_ms,speaker,text,nullif(heard,text) FROM lines WHERE meeting=? ORDER BY i")?;
         let r = s.query_map([id], |r| Ok((r.get(0)?, Segment { start_ms: r.get::<_, i64>(1)? as u64, end_ms: r.get::<_, i64>(2)? as u64, speaker: r.get(3)?, text: r.get(4)? }, r.get(5)?)))?.collect(); r
     }
+    /// A new agenda after the meeting, if it still is what the clerk saw.
+    pub fn set_agenda(&self, place: i64, id: &str, was: &[Item], new: &[Item]) -> R<bool> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        let now: Vec<Item> = serde_json::from_str(&t.query_row("SELECT agenda FROM meetings WHERE id=?", [id], |r| r.get::<_, String>(0))?).unwrap_or_default();
+        if now != was { return Ok(false) }
+        t.execute("UPDATE meetings SET agenda=?,agenda_own=1 WHERE id=?", params![js(&new), id])?;
+        note(&t, id, "agenda changed")?;
+        say(&t, place, "agenda.changed", &serde_json::json!({"meeting": id, "agenda": new}))?;
+        t.commit()?;
+        Ok(true)
+    }
+    /// Put one word or name in place of another in every line, or only say where it stands.
+    pub fn replace(&self, id: &str, from: &str, to: &str, look: bool) -> R<Vec<i64>> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        let all: Vec<(i64, String, String)> = { let mut s = t.prepare_cached("SELECT i,text,speaker FROM lines WHERE meeting=? ORDER BY i")?; let r = s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<R<_>>()?; r };
+        let mut hit = Vec::new();
+        for (i, text, speaker) in all {
+            let (new, who) = (put_words(&text, from, to), if speaker == from { to } else { &speaker });
+            if new.is_none() && speaker != from { continue }
+            hit.push(i);
+            if look { continue }
+            let new = new.as_deref().unwrap_or(&text);
+            t.execute("UPDATE lines SET text=?3,speaker=?4 WHERE meeting=?1 AND i=?2", params![id, i, new, who])?;
+            t.execute("UPDATE words SET text=?3,speaker=?4 WHERE rowid=(SELECT n*1000000+?2 FROM meetings WHERE id=?1)", params![id, i, new, who])?;
+        }
+        if !look && !hit.is_empty() { note(&t, id, &format!("\"{from}\" became \"{to}\" in {} lines", hit.len()))?; }
+        t.commit()?;
+        Ok(hit)
+    }
     pub fn log(&self, id: &str) -> R<Vec<(i64, String)>> { let c = self.lock(); let mut s = c.prepare_cached("SELECT at,what FROM log WHERE meeting=? ORDER BY at")?; let r = s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect(); r }
 
     /// Lines with all these words, newest meeting first.
@@ -237,6 +270,17 @@ impl Db {
 }
 /// A message for the municipality's other systems.
 pub struct Event { pub id: i64, pub kind: String, pub body: String, pub at: i64, pub tries: u32 }
+/// `text` with whole words changed, or nothing when they are not in it.
+fn put_words(text: &str, from: &str, to: &str) -> Option<String> {
+    let (mut out, mut done) = (String::new(), 0);
+    for (at, _) in text.match_indices(from) {
+        let end = at + from.len();
+        if text[..at].chars().next_back().is_some_and(char::is_alphanumeric) || text[end..].chars().next().is_some_and(char::is_alphanumeric) { continue }
+        out.push_str(&text[done..at]); out.push_str(to);
+        done = end;
+    }
+    (done > 0).then(|| out + &text[done..])
+}
 fn note(c: &Connection, id: &str, what: &str) -> R<()> { c.execute("INSERT INTO log VALUES(?,?,?)", params![id, now() as i64, what]).map(|_| ()) }
 
 /// Something others are to be told, in the same transaction as what it is about.
@@ -257,6 +301,12 @@ fn row(r: &rusqlite::Row) -> R<Row> {
 mod tests {
     use super::*;
     fn line(t: u64) -> Segment { Segment { start_ms: t, end_ms: t + 1, speaker: String::new(), text: format!("linje {t}") } }
+    #[test]
+    fn only_whole_words_are_changed() {
+        assert_eq!(put_words("Per og Person, per. Per", "Per", "Pär").unwrap(), "Pär og Person, per. Pär");
+        assert_eq!(put_words("Åper", "per", "x"), None);
+        assert_eq!(put_words("Kari Nordman sa", "Kari Nordman", "Kari Nordmann").unwrap(), "Kari Nordmann sa");
+    }
     #[test]
     fn lines_come_twice_or_out_of_turn_and_are_there_once() {
         let d = Db::open(Path::new(":memory:")).unwrap();

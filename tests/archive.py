@@ -37,6 +37,13 @@ def corrected(d):
     for q in ("%22", "%22x", "*", "a%20OR%20b", "NEAR(", "text%3Afjordbad", "%00"): assert status(r, f"/api/svaledal/search?q={q}")[0] == 200, q
     assert "Rådmannen foreslår fjordbad" in r.get(m["captions"]).decode()
     after = r.post(f"/v1/meetings/{id}", {}, method="GET")[1]; assert next(x for x in after["lines"] if x["i"] == l["i"])["heard"] == l["text"]
+    # The agenda put right afterwards: only by one who has seen it as it is, and it stays though the chamber comes back.
+    was = after["agenda"]; new = [{"title": " Sak  A ", "at_ms": l["start_ms"]}] + was[1:] + [{"title": "Ny sak", "at_ms": None}]; put = lambda w, a: r.post(f"/v1/meetings/{id}/agenda", {"was": w, "agenda": a}, method="PUT")[0]
+    assert put(was, new) == 200 and put(was, new) == 409 and put(new, [{"title": " ", "at_ms": None}]) == 400; s.p.kill(); s.p.wait(); s.start(); time.sleep(2)
+    m2 = r.json(f"/api/meeting/{id}"); assert (m2["agenda"][0]["title"], m2["agenda"][0]["at_ms"], m2["agenda"][-1]["title"]) == ("Sak A", l["video_ms"], "Ny sak"), m2["agenda"]
+    # A name in the whole meeting, first only looked for.
+    swap = lambda **k: r.post(f"/v1/meetings/{id}/replace", k); assert swap(**{"from": "fjordbad", "to": "", "look": True})[1]["lines"] == [l["i"]] and swap(**{"from": "fjordba", "to": "x"})[1]["lines"] == [] and swap(**{"from": "x", "to": ""})[0] == 400
+    assert swap(**{"from": "fjordbad", "to": "sjøbad"})[1]["lines"] == [l["i"]]; assert r.json("/api/svaledal/search?q=sj%C3%B8bad")["hits"] and not r.json("/api/svaledal/search?q=fjordbad")["hits"]; assert swap(**{"from": "Ola Dunk", "to": "Ola Dunkel"})[1]["lines"] == [l["i"]]
     assert r.post(f"/v1/meetings/{id}/captions/approve", {})[0] == 200; soon("checked", lambda: r.json(f"/api/meeting/{id}")["captions_checked"])
     return f"{len(want)} packets all there, {long:.1f}s"
 def taken_out(d):
