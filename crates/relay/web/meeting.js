@@ -1,8 +1,8 @@
-import { $, begin, clock, day, el, get, look, marked, share, t, when } from "/web/common.js";
+import { $, begin, clock, day, el, get, item, look, marked, near, share, t } from "/web/common.js";
 import { wire } from "/web/wire.js";
 const id = location.pathname.split("/")[2], ask = new URLSearchParams(location.search), video = $("video"), find = $("#in");
 let over = false;
-let m, live, hls, said = "", follow = true, moved = 0, away = false;
+let m, live, hls, said = "", follow = false, away = false;
 find.value = ask.get("q") ?? "";
 
 // ---- the recording ----
@@ -10,12 +10,13 @@ const caseAt = ms => m.agenda.findLast(c => c.at_ms != null && c.at_ms <= ms);
 const line = wire($(".wire"), ms => { video.currentTime = ms / 1000; video.play().catch(() => {}); });
 const hitsNow = () => { const q = find.value.trim().toLowerCase(); return q ? m.lines.filter(l => l.text.toLowerCase().includes(q) || l.speaker.toLowerCase().includes(q)) : []; };
 function drawRecorded() {
-  const list = $(".said"); let who = null; list.replaceChildren();
+  const list = $(".said"); let who = null, text; list.replaceChildren();
   const q = find.value.trim(), only = q ? new Set(hitsNow()) : null;
   for (const l of m.lines) {
     if (only && !only.has(l)) continue;
-    if (l.speaker !== who || only) { who = l.speaker; list.append(el("h3", {}, who || t("unknown"))); }
-    list.append(el("button", { "data-at": l.start_ms, onclick: () => { if (tipping) { openTip(l); return; } follow = true; go(l.start_ms); } }, el("span", {}, ...marked(l.text, q))));
+    // Whoever goes on speaking goes on in the same paragraph, until it is a long one.
+    if (l.speaker !== who || only || text.childElementCount >= 6) { list.append(el("div", { class: "turn" }, el("h3", {}, l.speaker !== who || only ? l.speaker || t("unknown") : "", el("small", {}, clock(l.start_ms))), text = el("p"))); who = l.speaker; }
+    text.append(el("a", { href: `?t=${Math.floor(l.start_ms / 1000)}`, "data-at": l.start_ms, onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); if (tipping) openTip(l); else go(l.start_ms); } }, ...marked(l.text, q)), " ");
   }
   if (only && !only.size) list.append(el("p", {}, t("no_hits", { q })));
   const note = $(".note"); note.textContent = m.captions_checked ? t("checked") : t("machine");
@@ -24,20 +25,29 @@ function drawRecorded() {
 }
 const drawWire = () => { if (m?.video) line.draw(m.length_ms, m.agenda.filter(c => c.at_ms != null), hitsNow().map(l => l.start_ms)); };
 function go(ms) { video.currentTime = ms / 1000 + .01; video.play().catch(() => {}); }
+/** In an agenda longer than its room the present item is brought into the middle, once for each change. */
+let inSight = "";
+function keepInSight() {
+  const list = $(".cases"), li = $(".cases .here"); if (!li || inSight === li.textContent || list.scrollHeight <= list.clientHeight) return;
+  const a = li.getBoundingClientRect(), b = list.getBoundingClientRect();
+  inSight = li.textContent; list.scrollTop += a.top - b.top - (b.height - a.height) / 2;
+}
 function here() {
   if (!m?.video) return;
   const ms = video.currentTime * 1000, c = caseAt(ms); line.at(ms, c?.n);
   for (const li of document.querySelectorAll(".cases li")) { li.classList.toggle("here", +li.dataset.n === c?.n); +li.dataset.n === c?.n ? li.setAttribute("aria-current", "true") : li.removeAttribute("aria-current"); }
-  let now; for (const b of document.querySelectorAll(".said button")) { if (+b.dataset.at <= ms) now = b; else break; }
+  keepInSight();
+  let now; for (const b of document.querySelectorAll(".said a")) { if (+b.dataset.at <= ms) now = b; else break; }
   const old = $(".said .here"); if (now === old) return;
   old?.classList.remove("here"); now?.classList.add("here");
-  // The list follows, unless the reader has scrolled it a moment ago.
-  if (now && follow && Date.now() - moved > 6000) { const box = $(".said"); box.scrollTop = now.offsetTop - box.offsetTop - box.clientHeight / 3; }
+  if (now && follow) now.scrollIntoView({ block: "center" });
 }
-video.addEventListener("timeupdate", here); video.addEventListener("seeked", here); addEventListener("resize", drawWire);
-for (const e of ["wheel", "touchmove", "keydown"]) $(".said").addEventListener(e, () => moved = Date.now(), { passive: true });
+video.addEventListener("timeupdate", here); video.addEventListener("seeked", here); new ResizeObserver(() => { drawWire(); here(); }).observe($(".wire"));
+$("#follow").addEventListener("click", () => { follow = !follow; $("#follow").setAttribute("aria-pressed", follow); if (follow) $(".said .here")?.scrollIntoView({ block: "center" }); });
+// While one reads further down the picture goes along, small, if it has been started.
+new IntersectionObserver(([e]) => $(".player").classList.toggle("away", !e.isIntersecting && !video.hidden && video.played.length > 0)).observe($(".player"));
 find.addEventListener("input", () => { if (m?.video) { drawRecorded(); here(); } });
-$(".words .find").addEventListener("submit", e => { e.preventDefault(); $(".said button")?.click(); });
+$(".tools .find").addEventListener("submit", e => { e.preventDefault(); $(".said a")?.click(); });
 $("#copy").addEventListener("click", async () => { const u = new URL(location.href); u.search = `?t=${Math.floor(video.currentTime)}`; try { await navigator.clipboard.writeText(u); $("#done").textContent = t("copied"); } catch { history.replaceState(null, "", u); $("#done").textContent = u; } setTimeout(() => $("#done").textContent = "", 4000); });
 // ---- saying that a line is wrong ----
 let tipping = false, line_of, until = 0;
@@ -62,13 +72,13 @@ $("form", tips).addEventListener("submit", async e => {
 $("#share").addEventListener("click", () => share(`/m/${id}`, document.title, x => { $("#shared").textContent = x; setTimeout(() => $("#shared").textContent = "", 4000); }));
 
 function showRecorded() {
-  stop(); $("#live").hidden = true; $("#rec").hidden = $(".words").hidden = $("#line").hidden = false; stand(null);
+  stop(); $("#live").hidden = true; $(".tools").hidden = $(".words").hidden = $("#line").hidden = false; stand(null);
   if (video.dataset.src !== m.video) {
     const at = video.dataset.src ? video.currentTime : null; video.dataset.src = m.video; video.src = m.video; video.replaceChildren(el("track", { kind: "captions", srclang: "no", label: t("line_text"), src: m.captions }));
     const c = m.agenda.find(c => c.n === +ask.get("sak")), to = at ?? (c?.at_ms != null ? c.at_ms / 1000 : +ask.get("t") || 0);
     if (to) video.addEventListener("loadedmetadata", () => { video.currentTime = to; }, { once: true });
   }
-  $("#rec").append($("#agenda")); $("#agenda").hidden = !m.agenda.length; drawRecorded(); here();
+  $("#agenda").hidden = !m.agenda.length; drawRecorded(); here();
 }
 
 // ---- the broadcast ----
@@ -76,7 +86,7 @@ function stand(what) {
   $(".stand").hidden = !what; video.hidden = !!what;
   if (!what) return;
   const p = what === "idle" && m.now?.planned;
-  $(".stand strong").textContent = t(`stand_${what}`); $(".stand p").textContent = (p ? `${t("planned_at", { when: when(p.at) })}${p.room ? `, ${p.room}` : ""}. ` : "") + t(`stand_${what}_more`);
+  $(".stand strong").textContent = t(`stand_${what}`); $(".stand p").textContent = (p ? `${near(p.at)}${p.room ? `, ${p.room}` : ""}. ` : "") + t(`stand_${what}_more`);
 }
 function stop() { if (hls) { hls.destroy(); hls = null; } else if (live && video.src) video.removeAttribute("src"); live = false; }
 // A player that mends itself after a fault stands still until it is asked to go on.  One that the watcher stopped is left alone.
@@ -107,14 +117,16 @@ function drawAgenda() {
   const { agenda, item, began } = m.now, key = JSON.stringify([agenda, item, document.documentElement.lang]); if (key === listed) return; listed = key;
   $("#agenda").hidden = !agenda.length;
   $(".cases").replaceChildren(...agenda.map((c, n) => el("li", { class: n + 1 === item && "here", "aria-current": n + 1 === item && "true" }, el("span", {}, c.at_ms == null ? el("i", {}, n + 1) : el("time", {}, day(began + c.at_ms, { hour: "2-digit", minute: "2-digit" })), el("b", {}, c.title)))));
+  inSight = "";
 }
 function drawLive() {
-  const c = m.now.agenda[m.now.item - 1], on = c ? t("on_item", { n: m.now.item, title: c.title }) : "";
+  keepInSight();
+  const c = m.now.agenda[m.now.item - 1], on = c ? item(m.now.item, c.title) : "";
   if ($("#item").textContent !== on) $("#item").textContent = on;
   const box = $(".now"); const s = live && m.now.saying?.text ? m.now.saying : m.now.lines.at(-1);
   const text = s ? `${s.speaker}|${s.text}` : ""; if (text && text === said) return; said = text;
-  const old = m.now.lines.filter(l => l !== s).slice(-2); $(".before").replaceChildren(...old.map(l => el("p", {}, l.text)));
-  box.replaceChildren(...(s ? [el("b", {}, s.speaker || t("unknown")), s.text] : [t("captions_soon")]));
+  const old = m.now.lines.filter(l => l !== s).slice(-4).reverse(); $(".before").replaceChildren(...old.map((l, n) => el("div", { class: "turn" }, l.speaker !== (old[n - 1] ?? s)?.speaker ? el("h3", {}, l.speaker || t("unknown")) : null, el("p", {}, l.text))));
+  $("#who").textContent = s ? s.speaker || t("unknown") : ""; box.textContent = s ? s.text : t("captions_soon");
 }
 async function step() {
   try {

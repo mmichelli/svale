@@ -22,6 +22,11 @@ export const day = (ms, o = { day: "numeric", month: "long" }) => { const s = ne
 export const clock = ms => { const s = Math.floor(ms / 1000), p = n => String(n).padStart(2, "0"); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
 /** The day and the hour in Norway, wherever the reader is. */
 export const when = ms => t("when", { d: day(ms, { weekday: "long", day: "numeric", month: "long", ...(day(ms, { year: "numeric" }) !== day(Date.now(), { year: "numeric" }) && { year: "numeric" }) }), t: day(ms, { hour: "2-digit", minute: "2-digit" }) });
+/** The same, nearer: today and tomorrow by their names. */
+export const near = ms => { const d = x => day(x, { year: "numeric", month: "2-digit", day: "2-digit" }), h = day(ms, { hour: "2-digit", minute: "2-digit" }); return d(ms) === d(Date.now()) ? t("today", { t: h }) : d(ms) === d(Date.now() + 864e5) ? t("tomorrow", { t: h }) : when(ms); };
+/** An item by its number, unless its name has one already. */
+export const item = (n, title) => /^(sak|item)\b/i.test(title) ? title : t("on_item", { n, title });
+export function icon(name) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true"); u.setAttribute("href", `/web/icons.svg#${name}`); s.append(u); return s; }
 /** Hand a link on, by the telephone's own way or the clipboard.  `say` is told how it went. */
 export async function share(url, title, say) {
   const u = new URL(url, location.href).href;
@@ -39,15 +44,15 @@ let redraw = () => {};
 /** Put the words in, and draw again when another language is chosen. */
 export function begin(draw) {
   redraw = draw;
-  const box = $(".tongues"); box.setAttribute("role", "group");
-  box.append(...Object.keys(TEXT).map(l => el("button", { lang: l, "data-l": l, onclick: () => { tongue = l; try { keep.lang = l; } catch {} words(); redraw(); } }, NAMES[l])));
-  if (look.about || look.links) $(".page").append(el("footer", {}, el("p", { id: "about" }), look.links ? el("ul", {}, ...look.links.map(l => el("li", {}, el("a", { href: l.url }, l.text)))) : null));
+  const pick = el("select", { onchange: () => { tongue = pick.value; try { keep.lang = tongue; } catch {} words(); redraw(); } }, ...Object.keys(TEXT).map(l => el("option", { value: l, lang: l }, NAMES[l])));
+  pick.value = tongue; $(".tongues").append(pick);
+  if (look.about || look.links) $(".page")?.append(el("footer", {}, el("p", { id: "about" }), look.links ? el("ul", {}, ...look.links.map(l => el("li", {}, el("a", { href: l.url }, l.text)))) : null));
   words(); draw();
 }
 function words() {
   document.documentElement.lang = tongue;
-  $(".tongues").setAttribute("aria-label", t("language"));
-  for (const b of document.querySelectorAll(".tongues button")) b.setAttribute("aria-pressed", b.dataset.l === tongue);
+  $(".tongues select").setAttribute("aria-label", t("language"));
+  for (const e of document.querySelectorAll("[data-p]")) e.placeholder = t(e.dataset.p);
   const about = $("#about"); if (about) about.textContent = look.about?.[tongue] ?? look.about?.nb ?? "";
   for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
 }

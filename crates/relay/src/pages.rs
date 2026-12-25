@@ -70,6 +70,7 @@ pub async fn file(Path(name): Path<String>) -> Response {
         "font.woff2" => ("font/woff2", include_bytes!("../web/font.woff2")),
         "font-ext.woff2" => ("font/woff2", include_bytes!("../web/font-ext.woff2")),
         "bird.svg" => ("image/svg+xml", include_bytes!("../web/bird.svg")),
+        "icons.svg" => ("image/svg+xml", include_bytes!("../web/icons.svg")),
         "mark.svg" => ("image/svg+xml", include_bytes!("../web/mark.svg")),
         "icon.svg" => ("image/svg+xml", include_bytes!("../web/icon.svg")),
         _ => return missing(),

@@ -68,12 +68,34 @@ list.
 
 ## The pages
 
-The municipality's colour is a band across the top, the same by day and by night, and the logo stands on
-white in it. The first page opens with one meeting: the one that is on, or the next. A meeting has its
-agenda beside the picture before and during, and beneath it afterwards, when what was said takes that place.
-The clerk's page opens with what waits for somebody. A colour or a logo is seen in the public's own page
-before it is used. The same colour is behind the speaker's name and the words of a pause in the video,
-unless the room's profile has pictures of its own.
+The typeface is Schibsted Grotesk, in the web folder with its licence, with the
+Sami letters. Text is 400, what can be pressed 500 or 600, headings 600 to 750.
+Sizes go from 15 px for what is said in passing, by 17 for text, 19 for what was
+said in a meeting and 24 for a heading, to the name of the next meeting.
+
+The municipality's colour is the band at the top and the button that matters,
+the same by day and by night. The bird is cut out with a white edge; a logo of
+one's own stands on white. The rust of the throat means on air, or that
+something is late or cancelled.
+
+*The first page* opens with one meeting on the dark stage: the one that is on,
+with its picture, or the next, with its agenda. Under it is search, what has
+been, and at the side what comes.
+
+*A meeting* has the picture and the agenda side by side on the same stage,
+before, during and afterwards. What was said reads as minutes under it: who and
+when in the margin, the text in one column of at most 38rem. The picture goes
+along, small, while one reads. During the meeting the newest line is large and
+on top. On a phone the agenda gives way, so that the captions are near the picture.
+
+*The clerk's page* opens with what waits for somebody. Lists are rows with one
+action each. The transcript reads as text, and a name or a line is a field where
+one presses. What is seldom needed is folded away. A colour or a logo is seen in
+the public's own page before it is used. The same colour is behind the speaker's
+name and the words of a pause in the video, unless the room's profile has
+pictures of its own.
+
+Icons are lines, in `icons.svg`, and only on what can be pressed or is done.
 
 ## Room
 
