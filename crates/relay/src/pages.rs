@@ -1,13 +1,18 @@
 //! The pages themselves: the municipality's meetings, one meeting, and where
 //! the clerk corrects captions.  All of it is inside the program.
-use crate::{chamber::Refuse, live::iso, Shared};
+use crate::{chamber::Refuse, db::Place, live::iso, look::{logo_at, TEXTS}, Shared};
 use axum::{extract::{Path, State}, http::{header, StatusCode}, response::{Html, IntoResponse, Redirect, Response}};
 
 const BIRD: &str = r#"<img src="/web/mark.svg" alt="" width="52" height="52">"#;
+/// What the pages of one municipality have in common: its style, logo and own words.
+fn own(app: &Shared, p: &Place, page: &str) -> String {
+    let page = page.replace("<!--STYLE-->", "<link rel=\"stylesheet\" href=\"/api/{{SLUG}}/style.css\">").replacen("<html ", "<html data-look=\"{{LOOK}}\" ", 1);
+    match logo_at(app, p) { Some(at) => page.replace("{{BIRD}}", &format!("<img class=\"own\" src=\"{at}\" alt=\"\">")).replace("/web/icon.svg", &at), None => page }
+}
 /// Everything is the server's own: no page of ours loads or tells anybody anything.
 const RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors ";
 /// Names a municipality can't have, since they are addresses of something else.
-pub const TAKEN: &[&str] = &["api", "live", "video", "web", "m", "p", "v1", "rett", "healthz"];
+pub const TAKEN: &[&str] = &["api", "live", "video", "web", "m", "p", "v1", "mcp", "rett", "healthz"];
 
 fn escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
 /// In one pass, so that a title with braces in it stays a title.
@@ -38,22 +43,23 @@ pub async fn front(State(app): State<Shared>) -> Result<Response, Refuse> {
 }
 pub async fn archive(State(app): State<Shared>, Path(slug): Path<String>) -> Result<Response, Refuse> {
     let Some(p) = app.db.place(&slug)? else { return Ok(missing()) };
-    Ok(page(fill(include_str!("../web/archive.html"), &[("TITLE", &format!("Møter i {}", p.name)), ("NAME", &p.name), ("SLUG", &p.slug)]), "*", StatusCode::OK))
+    Ok(page(fill(&own(&app, &p, include_str!("../web/archive.html")), &[("LOOK", &p.look.for_pages()), ("TITLE", &format!("Møter i {}", p.name)), ("NAME", &p.name), ("SLUG", &p.slug)]), "*", StatusCode::OK))
 }
 pub async fn meeting(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response, Refuse> {
     let Some(m) = app.db.meeting(&id)?.filter(|m| !m.withdrawn) else { return Ok(missing()) };
     let Some(p) = id.split('-').next().map(|s| app.db.place(s)).transpose()?.flatten() else { return Ok(missing()) };
     let date = iso(m.began);
     let title = format!("{} {} – {}", m.title, date.split('T').next().unwrap_or_default(), p.name);
-    Ok(page(fill(include_str!("../web/meeting.html"), &[("TITLE", &title), ("HEAD", &m.title), ("NAME", &p.name), ("SLUG", &p.slug), ("BEGAN", &m.began.to_string())]), "*", StatusCode::OK))
+    Ok(page(fill(&own(&app, &p, include_str!("../web/meeting.html")), &[("LOOK", &p.look.for_pages()), ("TITLE", &title), ("HEAD", &m.title), ("NAME", &p.name), ("SLUG", &p.slug), ("BEGAN", &m.began.to_string())]), "*", StatusCode::OK))
 }
 /// Never inside another page: a clerk could be tricked into pressing something there.
 pub async fn correct() -> Response { page(fill(include_str!("../web/correct.html"), &[]), "'none'", StatusCode::OK) }
 
 pub async fn file(Path(name): Path<String>) -> Response {
+    let texts;
     let (kind, bytes): (&str, &[u8]) = match name.as_str() {
         "app.css" => ("text/css; charset=utf-8", include_bytes!("../web/app.css")),
-        "common.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/common.js")),
+        "common.js" => { texts = format!("const TEXT = {TEXTS};\n{}", include_str!("../web/common.js")); ("text/javascript; charset=utf-8", texts.as_bytes()) },
         "archive.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/archive.js")),
         "meeting.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/meeting.js")),
         "correct.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/correct.js")),
@@ -66,7 +72,7 @@ pub async fn file(Path(name): Path<String>) -> Response {
         "icon.svg" => ("image/svg+xml", include_bytes!("../web/icon.svg")),
         _ => return missing(),
     };
-    ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "public, max-age=300"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], bytes).into_response()
+    ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "public, max-age=300"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], bytes.to_vec()).into_response()
 }
 
 #[cfg(test)]

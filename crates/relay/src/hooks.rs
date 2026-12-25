@@ -1,5 +1,5 @@
 //! Telling the municipality's other systems: in order, each until it is taken.
-use crate::{db::{hex, now, say, Event, Place}, Shared};
+use crate::{db::{hex, now, Hook}, Shared};
 use hmac::{Hmac, Mac};
 use std::{net::{IpAddr, SocketAddr}, time::Duration};
 
@@ -48,32 +48,33 @@ pub async fn deliver(app: Shared) {
     };
     let busy = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
     loop {
-        // Side by side for the municipalities, so that one whose system is slow holds up nobody else's.
-        for p in app.db.places().unwrap_or_default() {
-            if p.hook_url.is_none() || !busy.lock().unwrap().insert(p.id) { continue }
+        // Side by side, so that one system that is slow holds up no other.
+        for h in app.db.hooks(None).unwrap_or_default() {
+            if h.waiting == 0 || !busy.lock().unwrap().insert(h.id) { continue }
             let (app, client, busy) = (app.clone(), client.clone(), busy.clone());
-            tokio::spawn(async move { while one(&app, &client, &p).await {} busy.lock().unwrap().remove(&p.id); });
+            tokio::spawn(async move { while one(&app, &client, &h).await {} busy.lock().unwrap().remove(&h.id); });
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
 }
 
 /// The next message, if it is time for it.  True when it was taken.
-async fn one(app: &Shared, client: &reqwest::Client, p: &Place) -> bool {
-    let (Some(url), Some(secret)) = (&p.hook_url, &p.hook_secret) else { return false };
-    let Ok(Some(Event { id, kind, body, at, tries })) = app.db.next_event(p.id, now()) else { return false };
-    if allowed(url, app.inside).is_err() { return false }
-    let text = format!("{{\"id\":{id},\"type\":\"{kind}\",\"at\":{at},\"data\":{body}}}");
-    let r = client.post(url).header("Content-Type", "application/json").header("Svale-Signature", sign(secret, now() / 1000, &text)).body(text).send().await;
-    match r {
-        Ok(r) if r.status().is_success() => app.db.event_taken(id).is_ok(),
-        // Again after 2, 4, 8 seconds and so on, up to an hour, for as long as it takes.
-        _ => { let _ = app.db.event_later(id, now() + (1000u64 << (tries + 1).min(12)).min(3_600_000)); false }
-    }
+async fn one(app: &Shared, client: &reqwest::Client, h: &Hook) -> bool {
+    let Ok(Some(e)) = app.db.next_event(h.id, now()) else { return false };
+    let text = e.text();
+    let wrong = match allowed(&h.url, app.inside) {
+        Err(e) => e,
+        Ok(()) => match client.post(&h.url).header("Content-Type", "application/json").header("Svale-Signature", sign(&h.secret, now() / 1000, &text)).body(text).send().await {
+            Ok(r) if r.status().is_success() => return app.db.event_taken(h.id, e.id).is_ok(),
+            Ok(r) => format!("It answered {}.", r.status()),
+            Err(e) if e.is_timeout() => "It did not answer in time.".into(),
+            Err(_) => "It can't be reached.".into(),
+        },
+    };
+    // Again after 2, 4, 8 seconds and so on, up to an hour, until the message is a month old.
+    let _ = app.db.event_later(h.id, e.id, now() + (1000u64 << (e.tries + 1).min(12)).min(3_600_000), &wrong);
+    false
 }
-
-/// A message that shows the other system is reached and checks the signature.
-pub fn hello(app: &Shared, p: &Place) -> rusqlite::Result<()> { say(&app.db.lock(), p.id, "hello", &serde_json::json!({"municipality": p.name})) }
 
 #[cfg(test)]
 mod tests {

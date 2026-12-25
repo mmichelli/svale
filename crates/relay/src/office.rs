@@ -28,7 +28,7 @@ pub fn backup(db: &Db, to: &Path) -> Done {
 pub fn keys(db: &Db, slug: &str) -> Done {
     let p = place(db, slug)?;
     let (chamber, admin) = db.new_keys(p.id)?;
-    println!("{} has new keys, and the old ones no longer work. They are shown only now:\n  chamber key  {chamber}\n  admin key    {admin}", p.name);
+    println!("{} has new keys, and the old ones no longer work, nor any key made with them. They are shown only now:\n  chamber key  {chamber}\n  admin key    {admin}", p.name);
     Ok(())
 }
 

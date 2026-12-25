@@ -29,11 +29,23 @@ CREATE VIRTUAL TABLE words USING fts5(text, speaker, tokenize='unicode61 remove_
 CREATE INDEX plans_of ON plans(place, at);
 CREATE TABLE tips(id INTEGER PRIMARY KEY AUTOINCREMENT, meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, i INTEGER NOT NULL, speaker TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(meeting, i, speaker, text));",
 // Whether the public gets the recordings once a meeting is over.
-"ALTER TABLE places ADD COLUMN archive INTEGER NOT NULL DEFAULT 1;"];
+"ALTER TABLE places ADD COLUMN archive INTEGER NOT NULL DEFAULT 1;",
+// Several systems are told, each of what it wants; what has happened can be asked for as well.  Keys that may do some things only.  How the pages look.
+"CREATE TABLE hooks(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, url TEXT NOT NULL, secret TEXT NOT NULL, kinds TEXT NOT NULL DEFAULT '[\"*\"]', wrong TEXT);
+CREATE TABLE deliveries(hook INTEGER NOT NULL REFERENCES hooks(id) ON DELETE CASCADE, event INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(hook, event)) WITHOUT ROWID;
+CREATE INDEX deliveries_of ON deliveries(event);
+CREATE INDEX events_at ON events(at);
+INSERT INTO hooks(place,url,secret) SELECT id,hook_url,hook_secret FROM places WHERE hook_url IS NOT NULL;
+INSERT INTO deliveries(hook,event,tries,next_at) SELECT h.id,e.id,e.tries,e.next_at FROM events e JOIN hooks h ON h.place=e.place;
+ALTER TABLE places DROP COLUMN hook_url; ALTER TABLE places DROP COLUMN hook_secret; ALTER TABLE events DROP COLUMN tries; ALTER TABLE events DROP COLUMN next_at;
+CREATE TABLE keys(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, name TEXT NOT NULL, hash TEXT UNIQUE NOT NULL, can TEXT NOT NULL, made_at INTEGER NOT NULL, used_at INTEGER);
+ALTER TABLE places ADD COLUMN look TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE logos(place INTEGER PRIMARY KEY REFERENCES places(id) ON DELETE CASCADE, kind TEXT NOT NULL, bytes BLOB NOT NULL);
+ALTER TABLE plans ADD COLUMN words TEXT NOT NULL DEFAULT '[]';"];
 
 pub struct Db(Mutex<Connection>);
 #[derive(Debug, Clone)]
-pub struct Place { pub id: i64, pub slug: String, pub name: String, pub keep_days: Option<i64>, pub need_yes: bool, pub hook_url: Option<String>, pub hook_secret: Option<String>, pub archive: bool }
+pub struct Place { pub id: i64, pub slug: String, pub name: String, pub keep_days: Option<i64>, pub archive: bool, pub look: crate::look::Look }
 #[derive(Debug, Clone)]
 pub struct Row { pub id: String, pub place: i64, pub title: String, pub began: u64, pub state: String, pub agenda: Vec<svale_core::link::Item>, pub item: Option<usize>, pub files: Vec<(String, u64)>, pub open: bool,
     /// Where each stretch of the master begins, in the meeting's time and the master's, and how long it is.
@@ -73,13 +85,23 @@ impl Db {
         self.lock().execute("INSERT INTO places(slug,name,chamber_key,admin_key) VALUES(?,?,?,?)", params![slug, name, hash(&chamber), hash(&admin)])?;
         Ok((chamber, admin))
     }
-    fn place_by(&self, col: &str, v: &str) -> R<Option<Place>> {
-        self.lock().query_row(&format!("SELECT id,slug,name,keep_days,need_yes,hook_url,hook_secret,archive FROM places WHERE {col}=?"), [v], place).optional()
+    fn place_by(&self, col: &str, v: &str) -> R<Option<Place>> { self.place_where(&format!("{col}=?"), v) }
+    fn place_where(&self, which: &str, v: &str) -> R<Option<Place>> {
+        self.lock().query_row(&format!("SELECT {PLACE} FROM places WHERE {which}"), [v], place).optional()
     }
     pub fn chamber(&self, key: &str) -> R<Option<Place>> { self.place_by("chamber_key", &hash(key)) }
-    pub fn admin(&self, key: &str) -> R<Option<Place>> { self.place_by("admin_key", &hash(key)) }
+    /// Whose key it is, and what it may do; the admin key may do everything.
+    pub fn key(&self, key: &str) -> R<Option<(Place, Vec<String>)>> {
+        let hash = hash(key);
+        if let Some(p) = self.place_by("admin_key", &hash)? { return Ok(Some((p, vec!["*".into()]))) }
+        let found: Option<(i64, String, i64)> = self.lock().query_row("SELECT id,can,coalesce(used_at,0) FROM keys WHERE hash=?", [&hash], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+        let Some((id, can, used)) = found else { return Ok(None) };
+        // To the nearest hour is enough to see which are in use.
+        if now() as i64 - used > 3_600_000 { self.lock().execute("UPDATE keys SET used_at=? WHERE id=?", params![now() as i64, id])?; }
+        Ok(self.place_where("id=(SELECT place FROM keys WHERE hash=?)", &hash)?.map(|p| (p, serde_json::from_str(&can).unwrap_or_default())))
+    }
     pub fn place(&self, slug: &str) -> R<Option<Place>> { self.place_by("slug", slug) }
-    pub fn places(&self) -> R<Vec<Place>> { let c = self.lock(); let mut s = c.prepare("SELECT id,slug,name,keep_days,need_yes,hook_url,hook_secret,archive FROM places ORDER BY name")?; let r = s.query_map([], place)?.collect(); r }
+    pub fn places(&self) -> R<Vec<Place>> { let c = self.lock(); let mut s = c.prepare(&format!("SELECT {PLACE} FROM places ORDER BY name"))?; let r = s.query_map([], place)?.collect(); r }
 
     pub fn meeting(&self, id: &str) -> R<Option<Row>> { self.lock().query_row(&format!("SELECT {ROW} FROM meetings WHERE id=?"), [id], row).optional() }
     pub fn meetings(&self, place: Option<i64>) -> R<Vec<Row>> {
@@ -103,7 +125,7 @@ impl Db {
             params![id, p.id, m.id, m.title, m.began as i64, state, js(&m.agenda), js(&m.files), m.open, on])?;
         if on != was_on { say(&t, p.id, "agenda.item", &serde_json::json!({"meeting": id, "item": on, "title": m.item.and_then(|n| m.agenda.get(n - 1)).map(|i| &i.title)}))? }
         if state != was {
-            let kind = match (was.as_str(), state.as_str()) { ("idle", "active") => Some("meeting.started"), (_, "recess" | "closed") => Some("meeting.paused"), (_, "active") => Some("meeting.resumed"), _ => None };
+            let kind = match (was.as_str(), state.as_str()) { ("idle", "active") => Some("meeting.started"), (_, "recess" | "closed") => Some("meeting.paused"), (_, "active") => Some("meeting.resumed"), (_, "ended") => Some("meeting.ended"), _ => None };
             if let Some(k) = kind { say(&t, p.id, k, &serde_json::json!({"meeting": id, "title": m.title, "state": state}))? }
             // The meeting that was planned for about now is this one, and its link leads here.
             if was == "idle" && state == "active" {
@@ -265,10 +287,11 @@ impl Db {
         let r = s.query_map([now as i64], |r| r.get(0))?.collect(); r
     }
     pub fn copy(&self, to: &Path) -> R<()> { self.lock().execute("VACUUM INTO ?", [to.to_string_lossy()]).map(|_| ()) }
-    /// Two new keys; the old ones are worth nothing from now on.
+    /// Two new keys; the old ones, and those made with them, are worth nothing from now on.
     pub fn new_keys(&self, place: i64) -> R<(String, String)> {
         let (chamber, admin) = (secret(), secret());
         self.lock().execute("UPDATE places SET chamber_key=?,admin_key=? WHERE id=?", params![hash(&chamber), hash(&admin), place])?;
+        self.lock().execute("DELETE FROM keys WHERE place=?", [place])?;
         Ok((chamber, admin))
     }
     /// Its meetings have to be forgotten first.
@@ -284,28 +307,82 @@ impl Db {
         let mut c = self.lock();
         let t = c.transaction()?;
         t.execute("DELETE FROM words WHERE rowid IN (SELECT m.n*1000000+l.i FROM meetings m JOIN lines l ON l.meeting=m.id WHERE m.id=?)", [id])?;
+        t.execute("DELETE FROM events WHERE json_extract(body,'$.meeting')=?", [id])?;
         t.execute("DELETE FROM meetings WHERE id=?", [id])?;
         t.commit()
     }
 
-    pub fn hook(&self, place: i64, to: Option<(&str, &str)>) -> R<()> {
+    // ---- the municipality's other systems ----
+
+    pub fn hooks(&self, place: Option<i64>) -> R<Vec<Hook>> {
         let c = self.lock();
-        if to.is_none() { c.execute("DELETE FROM events WHERE place=?", [place])?; }
-        c.execute("UPDATE places SET hook_url=?,hook_secret=? WHERE id=?", params![to.map(|t| t.0), to.map(|t| t.1), place]).map(|_| ())
+        let mut s = c.prepare_cached("SELECT id,place,url,secret,kinds,wrong,(SELECT count(*) FROM deliveries WHERE hook=hooks.id) FROM hooks WHERE ?1 IS NULL OR place=?1 ORDER BY id")?;
+        let r = s.query_map([place], |r| Ok(Hook { id: r.get(0)?, place: r.get(1)?, url: r.get(2)?, secret: r.get(3)?, kinds: serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default(), wrong: r.get(5)?, waiting: r.get(6)? }))?.collect(); r
     }
-    pub fn events_waiting(&self, place: i64) -> R<i64> { self.lock().query_row("SELECT count(*) FROM events WHERE place=?", [place], |r| r.get(0)) }
-    /// The oldest message, when it is time to try it: later ones wait for it.
-    pub fn next_event(&self, place: i64, now: u64) -> R<Option<Event>> {
-        self.lock().query_row("SELECT id,kind,body,at,tries,next_at FROM events WHERE place=? ORDER BY id LIMIT 1", [place], |r| Ok((r.get::<_, i64>(5)?, Event { id: r.get(0)?, kind: r.get(1)?, body: r.get(2)?, at: r.get(3)?, tries: r.get(4)? }))).optional().map(|e| e.filter(|(at, _)| *at <= now as i64).map(|(_, e)| e))
+    /// A new one, which is greeted at once.  The greeting shows that it is reached and can check the signature.
+    pub fn add_hook(&self, p: &Place, url: &str, kinds: &[String]) -> R<(i64, String)> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        let secret = secret();
+        t.execute("INSERT INTO hooks(place,url,secret,kinds) VALUES(?,?,?,?)", params![p.id, url, secret, js(&kinds)])?;
+        let id = t.last_insert_rowid();
+        t.execute("INSERT INTO events(place,kind,body,at) VALUES(?,'hello',?,?)", params![p.id, serde_json::json!({"municipality": p.name, "webhook": id}).to_string(), now() as i64])?;
+        t.execute("INSERT INTO deliveries(hook,event) VALUES(?,?)", params![id, t.last_insert_rowid()])?;
+        t.commit()?;
+        Ok((id, secret))
     }
-    pub fn event_taken(&self, id: i64) -> R<()> { self.lock().execute("DELETE FROM events WHERE id=?", [id]).map(|_| ()) }
-    pub fn event_later(&self, id: i64, at: u64) -> R<()> { self.lock().execute("UPDATE events SET tries=tries+1,next_at=? WHERE id=?", params![at as i64, id]).map(|_| ()) }
+    pub fn drop_hook(&self, place: i64, id: i64) -> R<bool> { self.lock().execute("DELETE FROM hooks WHERE id=? AND place=?", params![id, place]).map(|n| n > 0) }
+    /// The oldest message for it, when it is time to try it: later ones wait for it.
+    pub fn next_event(&self, hook: i64, now: u64) -> R<Option<Event>> {
+        self.lock().query_row("SELECT e.id,kind,body,at,tries,next_at FROM deliveries d JOIN events e ON e.id=d.event WHERE d.hook=? ORDER BY d.event LIMIT 1", [hook], |r| Ok((r.get::<_, i64>(5)?, Event { id: r.get(0)?, kind: r.get(1)?, body: r.get(2)?, at: r.get(3)?, tries: r.get(4)? })))
+            .optional().map(|e| e.filter(|(at, _)| *at <= now as i64).map(|(_, e)| e))
+    }
+    pub fn event_taken(&self, hook: i64, id: i64) -> R<()> {
+        let c = self.lock();
+        c.execute("DELETE FROM deliveries WHERE hook=? AND event=?", params![hook, id])?;
+        c.execute("UPDATE hooks SET wrong=NULL WHERE id=? AND wrong IS NOT NULL", [hook]).map(|_| ())
+    }
+    pub fn event_later(&self, hook: i64, id: i64, at: u64, wrong: &str) -> R<()> {
+        let c = self.lock();
+        c.execute("UPDATE deliveries SET tries=tries+1,next_at=? WHERE hook=? AND event=?", params![at as i64, hook, id])?;
+        c.execute("UPDATE hooks SET wrong=? WHERE id=?", params![wrong, hook]).map(|_| ())
+    }
+    /// What has happened after number `after`, for a system that asks instead of being told.
+    pub fn events(&self, place: i64, after: i64, kinds: &[String], most: i64) -> R<Vec<Event>> {
+        let c = self.lock();
+        let mut s = c.prepare_cached("SELECT id,kind,body,at FROM events WHERE place=?1 AND id>?2 AND EXISTS(SELECT 1 FROM json_each(?3) WHERE events.kind GLOB value) ORDER BY id LIMIT ?4")?;
+        let r = s.query_map(params![place, after, js(&kinds), most], |r| Ok(Event { id: r.get(0)?, kind: r.get(1)?, body: r.get(2)?, at: r.get(3)?, tries: 0 }))?.collect(); r
+    }
+    /// The number of the last one there has been, also when it is forgotten.
+    pub fn last_event(&self) -> R<i64> { self.lock().query_row("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='events'),0)", [], |r| r.get(0)) }
+    /// A system that has been away for longer than this is not told of it.
+    pub fn forget_events(&self, before: u64) -> R<usize> { self.lock().execute("DELETE FROM events WHERE at<?", [before as i64]) }
+
+    pub fn keys(&self, place: i64) -> R<Vec<Key>> {
+        let c = self.lock();
+        let mut s = c.prepare_cached("SELECT id,name,can,made_at,used_at FROM keys WHERE place=? ORDER BY id")?;
+        let r = s.query_map([place], |r| Ok(Key { id: r.get(0)?, name: r.get(1)?, can: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(), made_at: r.get::<_, i64>(3)? as u64, used_at: r.get::<_, Option<i64>>(4)?.map(|t| t as u64) }))?.collect(); r
+    }
+    /// The key itself is given back this once; only its hash is kept.
+    pub fn add_key(&self, place: i64, name: &str, can: &[String]) -> R<(i64, String)> {
+        let (c, key) = (self.lock(), secret());
+        c.execute("INSERT INTO keys(place,name,hash,can,made_at) VALUES(?,?,?,?,?)", params![place, name, hash(&key), js(&can), now() as i64])?;
+        Ok((c.last_insert_rowid(), key))
+    }
+    pub fn drop_key(&self, place: i64, id: i64) -> R<bool> { self.lock().execute("DELETE FROM keys WHERE id=? AND place=?", params![id, place]).map(|n| n > 0) }
+
+    pub fn set_look(&self, place: i64, look: &crate::look::Look) -> R<()> { self.lock().execute("UPDATE places SET look=? WHERE id=?", params![js(look), place]).map(|_| ()) }
+    pub fn logo(&self, place: i64) -> R<Option<(String, Vec<u8>)>> { self.lock().query_row("SELECT kind,bytes FROM logos WHERE place=?", [place], |r| Ok((r.get(0)?, r.get(1)?))).optional() }
+    pub fn set_logo(&self, place: i64, logo: Option<(&str, &[u8])>) -> R<()> {
+        let c = self.lock();
+        match logo { Some((kind, bytes)) => c.execute("INSERT OR REPLACE INTO logos VALUES(?,?,?)", params![place, kind, bytes]), None => c.execute("DELETE FROM logos WHERE place=?", [place]) }.map(|_| ())
+    }
 }
 /// A planned meeting this near to when one starts is taken to be that one.
 const NEAR_MS: i64 = 3 * 3600 * 1000;
 /// A meeting that is to be.
 #[derive(Debug, Clone)]
-pub struct Plan { pub id: i64, pub place: i64, pub title: String, pub at: u64, pub room: String, pub agenda: Vec<String>, pub cancelled: bool,
+pub struct Plan { pub id: i64, pub place: i64, pub title: String, pub at: u64, pub room: String, pub agenda: Vec<String>, pub words: Vec<String>, pub cancelled: bool,
     /// How often it has changed, which calendars go by, and when it last did.
     pub changes: i64, pub changed_at: u64, pub meeting: Option<String> }
 /// What somebody thinks a line should be.
@@ -313,9 +390,9 @@ pub struct Plan { pub id: i64, pub place: i64, pub title: String, pub at: u64, p
 pub struct Tip { pub id: i64, pub line: i64, pub speaker: String, pub text: String, pub at: u64 }
 #[derive(Debug, PartialEq)]
 pub enum Used { Yes, Gone, Changed }
-const PLAN: &str = "id,place,title,at,room,agenda,cancelled,changes,changed_at,meeting";
+const PLAN: &str = "id,place,title,at,room,agenda,cancelled,changes,changed_at,meeting,words";
 fn plan(r: &rusqlite::Row) -> R<Plan> {
-    Ok(Plan { id: r.get(0)?, place: r.get(1)?, title: r.get(2)?, at: r.get::<_, i64>(3)? as u64, room: r.get(4)?, agenda: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(), cancelled: r.get(6)?, changes: r.get(7)?, changed_at: r.get::<_, i64>(8)? as u64, meeting: r.get(9)? })
+    Ok(Plan { id: r.get(0)?, place: r.get(1)?, title: r.get(2)?, at: r.get::<_, i64>(3)? as u64, room: r.get(4)?, agenda: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(), cancelled: r.get(6)?, changes: r.get(7)?, changed_at: r.get::<_, i64>(8)? as u64, meeting: r.get(9)?, words: serde_json::from_str(&r.get::<_, String>(10)?).unwrap_or_default() })
 }
 /// The timetable.
 impl Db {
@@ -331,8 +408,8 @@ impl Db {
         let mut c = self.lock();
         let t = c.transaction()?;
         let (id, at) = (p.id, now() as i64);
-        let n = if id == 0 { t.execute("INSERT INTO plans(place,title,at,room,agenda,cancelled,changed_at) VALUES(?,?,?,?,?,?,?)", params![p.place, p.title, p.at as i64, p.room, js(&p.agenda), p.cancelled, at])? }
-            else { t.execute("UPDATE plans SET title=?3,at=?4,room=?5,agenda=?6,cancelled=?7,changes=changes+1,changed_at=?8 WHERE id=?1 AND place=?2", params![id, p.place, p.title, p.at as i64, p.room, js(&p.agenda), p.cancelled, at])? };
+        let n = if id == 0 { t.execute("INSERT INTO plans(place,title,at,room,agenda,cancelled,changed_at,words) VALUES(?,?,?,?,?,?,?,?)", params![p.place, p.title, p.at as i64, p.room, js(&p.agenda), p.cancelled, at, js(&p.words)])? }
+            else { t.execute("UPDATE plans SET title=?3,at=?4,room=?5,agenda=?6,cancelled=?7,changes=changes+1,changed_at=?8,words=?9 WHERE id=?1 AND place=?2", params![id, p.place, p.title, p.at as i64, p.room, js(&p.agenda), p.cancelled, at, js(&p.words)])? };
         if n == 0 { return Ok(None) }
         let id = if id == 0 { t.last_insert_rowid() } else { id };
         say(&t, p.place, "timetable.changed", &serde_json::json!({"plan": id, "title": p.title, "at": p.at, "cancelled": p.cancelled}))?;
@@ -354,7 +431,11 @@ impl Db {
     pub fn tip(&self, id: &str, line: i64, speaker: &str, text: &str, most: i64) -> R<bool> {
         let c = self.lock();
         if c.query_row("SELECT count(*) FROM tips WHERE meeting=?", [id], |r| r.get::<_, i64>(0))? >= most { return Ok(false) }
-        c.execute("INSERT OR IGNORE INTO tips(meeting,i,speaker,text,at) VALUES(?,?,?,?,?)", params![id, line, speaker, text, now() as i64])?;
+        let new = c.execute("INSERT OR IGNORE INTO tips(meeting,i,speaker,text,at) VALUES(?,?,?,?,?)", params![id, line, speaker, text, now() as i64])? > 0;
+        if new {
+            let place = c.query_row("SELECT place FROM meetings WHERE id=?", [id], |r| r.get(0))?;
+            say(&c, place, "suggestion.received", &serde_json::json!({"meeting": id, "line": line, "speaker": speaker, "text": text}))?;
+        }
         Ok(true)
     }
     pub fn tips(&self, id: &str) -> R<Vec<Tip>> {
@@ -379,8 +460,14 @@ impl Db {
     }
     pub fn drop_tip(&self, id: &str, tip: i64) -> R<bool> { self.lock().execute("DELETE FROM tips WHERE meeting=? AND id=?", params![id, tip]).map(|n| n > 0) }
 }
-/// A message for the municipality's other systems.
+/// Something that has happened, as the municipality's other systems are told it.
 pub struct Event { pub id: i64, pub kind: String, pub body: String, pub at: i64, pub tries: u32 }
+impl Event { pub fn text(&self) -> String { format!("{{\"id\":{},\"type\":\"{}\",\"at\":{},\"data\":{}}}", self.id, self.kind, self.at, self.body) } }
+/// A system that is told.
+#[derive(Debug, Clone)]
+pub struct Hook { pub id: i64, pub place: i64, pub url: String, pub secret: String, pub kinds: Vec<String>, pub wrong: Option<String>, pub waiting: i64 }
+/// A key that may do some things only.
+pub struct Key { pub id: i64, pub name: String, pub can: Vec<String>, pub made_at: u64, pub used_at: Option<u64> }
 /// `text` with whole words changed, or nothing when they are not in it.
 fn put_words(text: &str, from: &str, to: &str) -> Option<String> {
     let (mut out, mut done) = (String::new(), 0);
@@ -396,10 +483,12 @@ fn note(c: &Connection, id: &str, what: &str) -> R<()> { c.execute("INSERT INTO 
 
 /// Something others are to be told, in the same transaction as what it is about.
 pub fn say(c: &Connection, place: i64, kind: &str, body: &serde_json::Value) -> R<()> {
-    c.execute("INSERT INTO events(place,kind,body,at) SELECT id,?2,?3,?4 FROM places WHERE id=?1 AND hook_url IS NOT NULL", params![place, kind, body.to_string(), now() as i64]).map(|_| ())
+    c.execute("INSERT INTO events(place,kind,body,at) VALUES(?,?,?,?)", params![place, kind, body.to_string(), now() as i64])?;
+    c.execute("INSERT INTO deliveries(hook,event) SELECT id,?1 FROM hooks WHERE place=?2 AND EXISTS(SELECT 1 FROM json_each(kinds) WHERE ?3 GLOB value)", params![c.last_insert_rowid(), place, kind]).map(|_| ())
 }
 fn js(v: &impl serde::Serialize) -> String { serde_json::to_string(v).unwrap_or_else(|_| "[]".into()) }
-fn place(r: &rusqlite::Row) -> R<Place> { Ok(Place { id: r.get(0)?, slug: r.get(1)?, name: r.get(2)?, keep_days: r.get(3)?, need_yes: r.get(4)?, hook_url: r.get(5)?, hook_secret: r.get(6)?, archive: r.get(7)? }) }
+fn place(r: &rusqlite::Row) -> R<Place> { Ok(Place { id: r.get(0)?, slug: r.get(1)?, name: r.get(2)?, keep_days: r.get(3)?, archive: r.get(4)?, look: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default() }) }
+const PLACE: &str = "id,slug,name,keep_days,archive,look";
 const ROW: &str = "id,place,title,began,state,agenda,files,open,spans,master,ended_at,captions_ok_at,withdrawn,draft,draft_no,approved_no,out_no,cuts,cut_no,made_no,item,(SELECT archive FROM places WHERE places.id=meetings.place)";
 fn row(r: &rusqlite::Row) -> R<Row> {
     fn un<T: serde::de::DeserializeOwned + Default>(s: String) -> T { serde_json::from_str(&s).unwrap_or_default() }
@@ -424,7 +513,7 @@ mod tests {
         let (chamber, _) = d.add_place("svaledal", "Svaledal").unwrap();
         let p = d.chamber(&chamber).unwrap().unwrap();
         let hour = 3_600_000;
-        let make = |title: &str, at: u64, cancelled| d.set_plan(&Plan { id: 0, place: p.id, title: title.into(), at, room: String::new(), agenda: vec![], cancelled, changes: 0, changed_at: 0, meeting: None }).unwrap().unwrap();
+        let make = |title: &str, at: u64, cancelled| d.set_plan(&Plan { id: 0, place: p.id, title: title.into(), at, room: String::new(), agenda: vec![], words: vec![], cancelled, changes: 0, changed_at: 0, meeting: None }).unwrap().unwrap();
         let (off, near, named, later) = (make("Kommunestyret", now(), true), make("Formannskapet", now(), false), make("kommunestyret", now() + hour, false), make("Kommunestyret", now() + 30 * hour, false));
         let mut m = Meeting { id: "1".into(), title: "Kommunestyret".into(), began: 0, state: Some(State::Idle), agenda: vec![], item: None, files: vec![], open: true, lines: 0 };
         let of = |id| d.plan(id).unwrap().unwrap().meeting;
@@ -457,7 +546,7 @@ mod tests {
     fn lines_come_twice_or_out_of_turn_and_are_there_once() {
         let d = Db::open(Path::new(":memory:")).unwrap();
         let (chamber, admin) = d.add_place("svaledal", "Svaledal").unwrap();
-        assert!(d.chamber(&admin).unwrap().is_none() && d.admin(&chamber).unwrap().is_none(), "one key is not the other");
+        assert!(d.chamber(&admin).unwrap().is_none() && d.key(&chamber).unwrap().is_none(), "one key is not the other");
         let p = d.chamber(&chamber).unwrap().unwrap();
         let m = Meeting { id: "1".into(), title: "M".into(), began: 0, state: Some(State::Active), agenda: vec![], item: None, files: vec![], open: true, lines: 0 };
         let id = d.take(&p, &m).unwrap();

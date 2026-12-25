@@ -169,3 +169,16 @@ dialog:has(#tip-text) { width: min(34rem, 100% - 2rem); }
 @media (max-width: 34rem) { .meetings > li:has(> div) { grid-template-columns: 1fr; } }
 .meetings > li > div > * { grid-column: 1; }
 .fix .tip .do.quiet { background: var(--belly); }
+
+/* The municipality's own, and a page inside another page */
+.home img.own { width: auto; max-width: 12rem; object-fit: contain; }
+.stand img.own { width: auto; max-width: 70%; object-fit: contain; }
+@media (prefers-color-scheme: dark) { img.own { background: #FFFFFF; padding: .3rem; border-radius: .3rem; } }
+footer { display: grid; gap: .75rem; margin-top: 4rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+footer p { white-space: pre-line; }
+footer ul { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+footer a { display: inline-block; padding-block: .3rem; }
+.embed :is(.bar, footer, .skip) { display: none; }
+.embed .page { width: 100%; padding: .5rem; }
+.embed body { border-top: 0; }
+.looks { align-items: center; } .looks label { min-width: 11rem; } input[type=color] { width: 4.5rem; padding: .25rem; cursor: pointer; }

@@ -1,6 +1,6 @@
 //! The meetings that are to be: made by the municipality, and there for
 //! everybody to see, share and have in their own calendar.
-use crate::{chamber::{admin, Refuse}, db::{now, Place, Plan}, live::iso, public::{gone, kept}, Shared};
+use crate::{chamber::{may, Refuse, READ}, db::{now, Place, Plan}, live::iso, public::{gone, kept}, Shared};
 use axum::{extract::{Path, State}, http::{header, HeaderMap, StatusCode}, response::{IntoResponse, Redirect, Response}, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -87,19 +87,23 @@ fn fold(out: &mut String, line: &str) {
 // ---- the municipality ----
 
 pub async fn all(State(app): State<Shared>, h: HeaderMap) -> Result<Json<Value>, Refuse> {
-    let p = admin(&app, &h)?;
-    Ok(Json(json!({"plans": app.db.plans(p.id, now().saturating_sub(LATE_MS))?.iter().map(told).collect::<Vec<_>>()})))
+    let p = may(&app, &h, READ)?;
+    Ok(Json(json!({"plans": app.db.plans(p.id, now().saturating_sub(LATE_MS))?.iter().map(whole).collect::<Vec<_>>()})))
 }
+/// With the words as well, which are the clerk's.
+fn whole(p: &Plan) -> Value { let mut v = told(p); v["words"] = json!(p.words); v }
 #[derive(Deserialize)]
-pub struct New { title: String, at: u64, #[serde(default)] room: String, #[serde(default)] agenda: Vec<String>, #[serde(default)] cancelled: bool }
+pub struct New { title: String, at: u64, #[serde(default)] room: String, #[serde(default)] agenda: Vec<String>, #[serde(default)] words: Vec<String>, #[serde(default)] cancelled: bool }
 fn save(app: &Shared, h: &HeaderMap, id: i64, n: New) -> Result<Json<Value>, Refuse> {
-    let place = admin(app, h)?.id;
+    let place = may(app, h, "timetable")?.id;
     let tidy = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let agenda: Vec<String> = n.agenda.iter().map(|i| tidy(i)).filter(|i| !i.is_empty()).collect();
-    let p = Plan { id, place, title: tidy(&n.title), at: n.at, room: tidy(&n.room), agenda, cancelled: n.cancelled, changes: 0, changed_at: 0, meeting: None };
+    let words: Vec<String> = n.words.iter().flat_map(|w| svale_core::hearing::list(w)).collect();
+    if let Some(why) = svale_core::hearing::wrong(&words) { return Err(Refuse(StatusCode::BAD_REQUEST, why)) }
+    let p = Plan { id, place, title: tidy(&n.title), at: n.at, room: tidy(&n.room), agenda, words, cancelled: n.cancelled, changes: 0, changed_at: 0, meeting: None };
     if p.title.is_empty() || p.title.len() > 300 || p.room.len() > 300 || p.agenda.len() > 500 || p.agenda.iter().any(|i| i.len() > 1000) || p.at > LAST_MS { return Err(Refuse(StatusCode::BAD_REQUEST, "A planned meeting needs a name and a time.".into())) }
     let id = app.db.set_plan(&p)?.ok_or(Refuse(StatusCode::NOT_FOUND, "There is no such meeting in the timetable.".into()))?;
-    Ok(Json(told(&Plan { id, ..p })))
+    Ok(Json(whole(&Plan { id, ..p })))
 }
 pub async fn add(State(app): State<Shared>, h: HeaderMap, Json(n): Json<New>) -> Result<Json<Value>, Refuse> { save(&app, &h, 0, n) }
 pub async fn change(State(app): State<Shared>, h: HeaderMap, Path(id): Path<i64>, Json(n): Json<New>) -> Result<Json<Value>, Refuse> {
@@ -107,7 +111,7 @@ pub async fn change(State(app): State<Shared>, h: HeaderMap, Path(id): Path<i64>
     save(&app, &h, id, n)
 }
 pub async fn remove(State(app): State<Shared>, h: HeaderMap, Path(id): Path<i64>) -> Result<Json<Value>, Refuse> {
-    let p = admin(&app, &h)?;
+    let p = may(&app, &h, "timetable")?;
     if !app.db.drop_plan(p.id, id)? { return Err(gone()) }
     Ok(Json(json!({"ok": true})))
 }
@@ -117,8 +121,8 @@ mod tests {
     use super::*;
     #[test]
     fn a_calendar_others_can_read() {
-        let p = Place { id: 1, slug: "svaledal".into(), name: "Svaledal kommune".into(), keep_days: None, need_yes: true, hook_url: None, hook_secret: None, archive: true };
-        let x = Plan { id: 3, place: 1, title: "Møte; budsjett, del 1".into(), at: 1_798_131_600_000, room: "Salen\r\nBEGIN:VEVENT".split_whitespace().collect::<Vec<_>>().join(" "), agenda: vec!["Å".repeat(90)], cancelled: true, changes: 2, changed_at: 0, meeting: None };
+        let p = Place { id: 1, slug: "svaledal".into(), name: "Svaledal kommune".into(), keep_days: None, archive: true, look: Default::default() };
+        let x = Plan { id: 3, place: 1, title: "Møte; budsjett, del 1".into(), at: 1_798_131_600_000, room: "Salen\r\nBEGIN:VEVENT".split_whitespace().collect::<Vec<_>>().join(" "), agenda: vec!["Å".repeat(90)], words: vec![], cancelled: true, changes: 2, changed_at: 0, meeting: None };
         let s = text(&p, &[x], "https://a.no");
         assert!(s.lines().all(|l| l.len() <= 75) && s.ends_with("END:VCALENDAR\r\n") && s.matches("\r\nBEGIN:VEVENT\r\n").count() == 1, "{s}");
         for part in ["DTSTART:20261224T170000Z\r\n", "SUMMARY:Avlyst: Møte\\; budsjett\\, del 1\\, Svaledal kommune", "SEQUENCE:2\r\n", "STATUS:CANCELLED\r\n", "URL:https://a.no/p/3\r\n"] { assert!(s.replace("\r\n ", "").contains(part), "{part} is not in {s}") }

@@ -1,4 +1,4 @@
-import { $, begin, clock, day, el, get, marked, share, t } from "/web/common.js";
+import { $, begin, clock, day, el, get, look, marked, share, t } from "/web/common.js";
 import { wire } from "/web/wire.js";
 const id = location.pathname.split("/")[2], ask = new URLSearchParams(location.search), video = $("video"), find = $("#in");
 let over = false;
@@ -48,6 +48,7 @@ function openTip(l) {
   $("#tip-names").replaceChildren(...[...new Set(m.lines.map(l => l.speaker).filter(Boolean))].map(n => el("option", { value: n }))); tips.showModal(); $("#tip-text").focus();
 }
 $("#tip").addEventListener("click", () => pick(!tipping));
+$("#tip").hidden = look.suggestions === false;
 $("#tip-no").addEventListener("click", () => tips.close());
 $("#tip-hear").addEventListener("click", () => { until = line_of.end_ms / 1000 + .4; go(line_of.start_ms); });
 video.addEventListener("timeupdate", () => { if (until && video.currentTime > until) { video.pause(); until = 0; } });

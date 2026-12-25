@@ -80,8 +80,8 @@ def told(d):
             got.append((b, self.headers["Svale-Signature"])); self.send_response(204); self.end_headers()
         def log_message(self, *a): pass
     h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=h.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{h.server_port}/x"
-    r = Relay(d); assert r.post("/v1/settings", {"webhook": url}, method="PUT")[0] == 400, "an address inside was taken"; r.p.kill(); r.p.wait(); r.more = ["--internal-webhooks"]; r.start()
-    code, a = r.post("/v1/settings", {"webhook": url}, method="PUT"); assert code == 200; key = a["webhook_secret"]; r, s, id, m = held(d, 6, r); r.p.kill(); r.p.wait(); r.start()
+    r = Relay(d); assert r.post("/v1/webhooks", {"url": url})[0] == 400, "an address inside was taken"; r.p.kill(); r.p.wait(); r.more = ["--internal-webhooks"]; r.start()
+    code, a = r.post("/v1/webhooks", {"url": url}); assert code == 200; key = a["secret"]; r, s, id, m = held(d, 6, r); r.p.kill(); r.p.wait(); r.start()
     soon("told of the archive", lambda: any(b'"meeting.archived"' in b for b, _ in got), 30); kinds = []
     ids = [json.loads(b)["id"] for b, _ in got]; assert ids == sorted(ids), ids
     for b, sign in got:
@@ -117,8 +117,30 @@ def planned(d):
     assert status(r, m["video"])[0] == 404 and status(r, m["captions"])[0] == 404 and tip(text="igjen") == 404; at = mine()["video_at"]; assert status(r, at, Range="bytes=0-9")[0] == 206 and status(r, at[:-1] + ("0" if at[-1] != "0" else "1"))[0] == 404 and status(r, at.replace("til=", "til=9"))[0] == 404
     r.post("/v1/settings", {"archive": True}, method="PUT"); assert status(r, m["video"], Range="bytes=0-9")[0] == 206
     return "shared, corrected by the public, and kept inside"
+def reshaped(d):
+    """The municipality's own look, keys that may do some things only, and an assistant's way in."""
+    r = Relay(d); s, id = begin(d, r); every = r.json("/v1/openapi.json"); assert every["paths"]["/v1/plans/{plan}"]["put"]["operationId"] == "change_plan"
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><script>alert(1)</script><path d="M0 0h9v9z"/></svg>'
+    assert r.post("/v1/logo", {"image": svg}, method="PUT")[1]["logo"].startswith("/api/svaledal/logo?v=") and r.get("/api/svaledal/logo").decode() == svg; page = lambda: r.get("/svaledal").decode(); assert "/api/svaledal/logo?v=" in page()
+    code, a = r.post("/v1/look", {"colour": "#00663C", "about": {"nb": 'Vis "alt"</html>'}, "links": [{"text": "Tilgjengelighet", "url": "https://uustatus.no/x"}]}, method="PUT"); assert code == 200, a
+    assert "--brand: #00663C" in r.get("/api/svaledal/style.css").decode() and "&quot;alt" in page() and page().count("</html>") == 1; code, a = r.post("/v1/look", {"color": "x"}, method="PUT"); assert code in (400, 422) and "colour" in a["error"], a
+    # A key of its own for each system.
+    key = lambda *can: r.post("/v1/keys", {"name": "n8n", "can": list(can)})[1]; k = key("timetable"); plan = {"title": "Formannskapet", "at": int(time.time() * 1000) + 9_000_000}
+    assert r.post("/v1/plans", plan, key=k["key"])[0] == 200 and r.post("/v1/meetings", {}, key=k["key"], method="GET")[0] == 200
+    for path, body, method in (("/v1/look", {}, "PUT"), ("/v1/settings", {}, "PUT"), ("/v1/keys", {"name": "x"}, "POST"), (f"/v1/meetings/{id}/withdraw", {}, "POST"), (f"/v1/meetings/{id}/agenda/item", {"to": "next"}, "POST")): code, a = r.post(path, body, key=k["key"], method=method); assert code == 403, (path, code, a)
+    assert r.post("/v1/keys", {"name": "x", "can": ["all"]})[0] == 400 and r.post("/v1/keys", {}, method="GET")[1]["keys"][0]["used_at"]
+    # Asked now and then, instead of being told.
+    last = r.post("/v1/events", {}, method="GET")[1]["last"]; r.post("/v1/plans", {**plan, "title": "Utvalget"}); a = r.post(f"/v1/events?after={last}&events=timetable.*", {}, method="GET")[1]; assert [e["data"]["title"] for e in a["events"]] == ["Utvalget"] and a["last"] > last, a
+    assert r.post("/v1/events?after=0&events=nothing", {}, method="GET")[0] == 400
+    # The assistant's way in: the same requests, with the same key.
+    def rpc(method, k, **p): return r.post("/mcp", {"jsonrpc": "2.0", "id": 1, "method": method, "params": p}, key=k)
+    use = lambda name, k=None, **a: (lambda x: (x["isError"], x["content"][0]["text"]))(rpc("tools/call", k, name=name, arguments=a)[1]["result"])
+    assert rpc("tools/list", "nobody")[0] == 401 and rpc("initialize", None, protocolVersion="2025-06-18")[1]["result"]["protocolVersion"] == "2025-06-18"; few, many = [{t["name"] for t in rpc("tools/list", x)[1]["result"]["tools"]} for x in (k["key"], None)]; assert "add_plan" in few and "save_look" not in few and len(many) == sum(len(p) for p in every["paths"].values()), (len(many), few)
+    assert use("add_plan", **plan)[0] is False and use("save_look", k["key"])[0] is True and use("read_meeting", id="../keys")[0] is True and json.loads(use("read_events", after=last, limit=1)[1])["more"]
+    s.c.go("active"); bad, a = use("go_to_item", id=id, to="next"); assert not bad and json.loads(a)["item"] == 1, a; s.c.go("ended")
+    assert r.post(f"/v1/keys/{k['id']}", {}, method="DELETE")[0] == 200 and r.post("/v1/plans", plan, key=k["key"])[0] == 401; return f"{len(many)} tools"
 if __name__ == "__main__":
-    wanted = [f for f in (corrected, taken_out, handed_over, told, planned) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (corrected, taken_out, handed_over, told, planned, reshaped) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(server.run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1500])
     sys.exit(not all(x[0] for x in done))

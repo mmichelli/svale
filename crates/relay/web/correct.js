@@ -38,7 +38,16 @@ function drawPlans() {
 function drawSettings() {
   const state = el("p", { class: "state", role: "status" });
   const box = el("input", { type: "checkbox", id: "s-archive", "aria-describedby": "s-help", checked: all.archive, onchange: async () => { state.textContent = t("saving"); try { await api("/settings", "PUT", { archive: box.checked }); all.archive = box.checked; state.textContent = t("saved"); } catch (e) { box.checked = all.archive; state.textContent = t("not_saved", { e: e.message }); } } });
-  return el("section", {}, el("h2", { class: "year" }, t("settings")), el("label", { class: "check", for: "s-archive" }, box, t("archive_on")), el("p", { id: "s-help" }, t("archive_help")), state);
+  return el("section", {}, el("h2", { class: "year" }, t("settings")), el("label", { class: "check", for: "s-archive" }, box, t("archive_on")), el("p", { id: "s-help" }, t("archive_help")), state, ...drawLook());
+}
+function drawLook() {
+  const state = el("p", { class: "state", role: "status" }), say = (x, bad) => { state.textContent = x; state.classList.toggle("bad", !!bad); };
+  const act = async f => { say(t("saving")); try { await f(); say(t("saved")); } catch (e) { say(t("not_saved", { e: e.message }), true); } };
+  const set = c => act(async () => { all.look = (await api("/look", "PUT", { ...all.look, colour: c })).look; colour.value = c ?? "#1b2f5b"; });
+  const colour = el("input", { type: "color", id: "l-colour", value: all.look.colour ?? "#1b2f5b", onchange: () => set(colour.value) });
+  const file = el("input", { type: "file", id: "l-logo", accept: "image/svg+xml,image/png,image/jpeg,image/webp", onchange: () => file.files[0] && act(async () => { const s = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file.files[0]); }); await api("/logo", "PUT", { image: s }); }) });
+  return [el("h3", {}, t("look")), el("div", { class: "pair looks" }, el("label", { for: "l-colour" }, t("look_colour")), colour, el("button", { class: "do quiet", type: "button", onclick: () => set(null) }, t("look_reset"))),
+    el("div", { class: "pair looks" }, el("label", { for: "l-logo" }, t("look_logo")), file, el("button", { class: "do quiet", type: "button", onclick: () => act(async () => { await api("/logo", "DELETE"); file.value = ""; }) }, t("look_no_logo"))), state, el("a", { href: `/${all.slug}` }, t("look_see"))];
 }
 const parse = s => { const p = s.trim().split(":").map(Number); return p.length > 1 && p.length < 4 && p.every(n => Number.isInteger(n) && n >= 0) ? p.reduce((a, n) => a * 60 + n, 0) * 1000 : null; };
 function drawOne() {

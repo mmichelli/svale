@@ -10,6 +10,8 @@ use tokio::process::Command;
 
 /// Taken out as well on either side of a passage, so that no sound of it is left in the packets around it.
 const MARGIN_MS: u64 = 1000;
+/// How long what has happened can be asked for, and is tried sent.
+const MONTH_MS: u64 = 30 * 24 * 3600 * 1000;
 
 pub fn video(dir: &Path, no: i64) -> std::path::PathBuf { dir.join(format!("master-{no}.mp4")) }
 
@@ -32,6 +34,7 @@ pub async fn work(app: Shared) {
                 Err(e) => { eprintln!("svale-relay: the video of {} can't be made: {e}", m.id); failed.entry(m.id).and_modify(|f| *f = (f.0 + 1, tokio::time::Instant::now())).or_insert((0, tokio::time::Instant::now())); }
             }
         }
+        if let Err(e) = app.db.forget_events(now().saturating_sub(MONTH_MS)) { eprintln!("svale-relay: old messages can't be cleared: {e}") }
         for id in app.db.outlived(now()).unwrap_or_default() {
             // The rows go first: what nobody can find any more may lie there until the next round.
             if let Err(e) = app.db.forget(&id) { eprintln!("svale-relay: {id}: {e}"); continue }

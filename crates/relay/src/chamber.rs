@@ -19,7 +19,16 @@ impl From<std::io::Error> for Refuse { fn from(e: std::io::Error) -> Refuse { ep
 
 pub fn bearer(h: &HeaderMap) -> &str { h.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or_default() }
 fn chamber(app: &Shared, h: &HeaderMap) -> Result<Place, Refuse> { app.db.chamber(bearer(h))?.ok_or(Refuse(StatusCode::UNAUTHORIZED, "This chamber key is not known.".into())) }
-pub fn admin(app: &Shared, h: &HeaderMap) -> Result<Place, Refuse> { app.db.admin(bearer(h))?.ok_or(Refuse(StatusCode::UNAUTHORIZED, "This key is not known.".into())) }
+/// The municipality whose key this is, if the key may do `what`.  Every key may read.
+pub fn may(app: &Shared, h: &HeaderMap, what: &str) -> Result<Place, Refuse> {
+    let (p, can) = app.db.key(bearer(h))?.ok_or(Refuse(StatusCode::UNAUTHORIZED, "This key is not known.".into()))?;
+    if what != READ && !can.iter().any(|c| c == what || c == "*") { return Err(Refuse(StatusCode::FORBIDDEN, if what == "*" { "This needs the admin key itself.".into() } else { format!("This key may not do that. It would need \"{what}\".") })) }
+    Ok(p)
+}
+/// What a key can be given leave to do; reading comes with every key.
+pub const CAN: &[(&str, &str)] = &[("timetable", "plan, change and cancel meetings"), ("captions", "correct captions and the agenda of a meeting that is over"), ("publish", "approve captions, take passages out and withdraw meetings"),
+    ("room", "change the agenda, move between items and turn cameras during a meeting, and ask the clerk to start"), ("look", "change how the public pages look and what they say"), ("settings", "change what is kept and shown, and which systems are told")];
+pub const READ: &str = "read";
 
 pub async fn connect(State(app): State<Shared>, h: HeaderMap, up: WebSocketUpgrade) -> Result<Response, Refuse> {
     let place = chamber(&app, &h)?;
@@ -162,7 +171,7 @@ pub async fn upload(State(app): State<Shared>, h: HeaderMap, Path((meeting, file
 // ---- what others ask ----
 
 async fn ask(app: &Shared, h: &HeaderMap, id: &str, what: Value) -> Result<Json<Value>, Refuse> {
-    let place = admin(app, h)?;
+    let place = may(app, h, "room")?;
     let m = app.db.meeting(id)?.filter(|m| m.place == place.id).ok_or(Refuse(StatusCode::NOT_FOUND, "There is no such meeting.".into()))?;
     if m.state == "ended" { return Err(Refuse(StatusCode::CONFLICT, "The meeting has ended.".into())) }
     let away = || Refuse(StatusCode::SERVICE_UNAVAILABLE, "The chamber is not connected.".into());

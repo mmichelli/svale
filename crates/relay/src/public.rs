@@ -127,7 +127,7 @@ pub struct Tip { line: i64, #[serde(default)] speaker: String, text: String }
 /// Somebody says what a line should be.  The clerk decides.
 pub async fn tip(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>, Json(t): Json<Tip>) -> Result<Json<Value>, Refuse> {
     let m = seen(&app, &id)?;
-    if m.shown().is_none() { return Err(gone()) }
+    if m.shown().is_none() || !app.db.places()?.iter().any(|p| p.id == m.place && p.look.suggestions) { return Err(gone()) }
     let tidy = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let (speaker, text) = (tidy(&t.speaker), tidy(&t.text));
     if text.is_empty() || text.chars().count() > 1000 || speaker.chars().count() > 100 { return Err(Refuse(StatusCode::BAD_REQUEST, "Write what was said, in at most 1000 letters.".into())) }

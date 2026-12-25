@@ -11,12 +11,14 @@ mod clerk;
 mod db;
 mod hooks;
 mod live;
+mod look;
 mod office;
 mod pages;
 mod public;
 mod timetable;
+mod tools;
 
-use axum::{extract::DefaultBodyLimit, http::header, response::{IntoResponse, Response}, routing::{get, post, put}, Router};
+use axum::{extract::DefaultBodyLimit, http::header, response::{IntoResponse, Response}, routing::{delete, get, post, put}, Router};
 use std::{collections::{BTreeSet, HashMap}, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
 pub struct OnLine { pub tx: tokio::sync::mpsc::Sender<svale_core::link::FromServer>, pub no: u64 }
@@ -57,7 +59,18 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/meetings/{id}/replace", post(clerk::replace))
         .route("/v1/meetings/{id}/agenda/item", post(chamber::item))
         .route("/v1/meetings/{id}/camera/preset", post(chamber::preset))
-        .route("/v1/settings", put(clerk::settings))
+        .route("/v1/settings", get(clerk::settings).put(clerk::set_settings))
+        .route("/v1/webhooks", post(clerk::add_hook))
+        .route("/v1/webhooks/{webhook}", delete(clerk::drop_hook))
+        .route("/v1/events", get(clerk::events))
+        .route("/v1/keys", get(clerk::keys).post(clerk::add_key))
+        .route("/v1/keys/{key}", delete(clerk::drop_key))
+        .route("/v1/look", get(look::get).put(look::set))
+        .route("/v1/logo", put(look::set_logo).delete(look::drop_logo))
+        .route("/v1/openapi.json", get(tools::openapi))
+        .route("/mcp", post(tools::mcp))
+        .route("/api/{slug}/style.css", get(look::style))
+        .route("/api/{slug}/logo", get(look::logo))
         .route("/v1/meetings", get(clerk::all))
         .route("/v1/meetings/{id}", get(clerk::one))
         .route("/v1/meetings/{id}/lines/{i}", put(clerk::correct))
