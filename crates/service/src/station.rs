@@ -135,6 +135,8 @@ impl Station {
             }
             "agenda" => {
                 if self.rules.want() == State::Closed && who == Who::Outside { return Err("Only the clerk in the room can do this during a closed session.".into()) }
+                // From then on it is the municipality's, on the server.
+                if self.rules.want() == State::Ended { return Err("The meeting has ended. Its agenda can be put right on the server.".into()) }
                 let new = agenda(&v["agenda"]);
                 let m = self.meeting.as_mut().ok_or("There is no meeting yet.")?;
                 (m.agenda, m.item) = svale_core::agenda::replace(&m.agenda, m.item, new);

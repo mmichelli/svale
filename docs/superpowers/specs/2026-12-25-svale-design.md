@@ -328,6 +328,20 @@ the network. `svale-service` therefore comes with the Linux window, in step 5. *
 - **Kept in** SQLite, inside the one program: nothing else to install, update or look after
   for years, and a backup is a file. The old server's meetings can be read in once. **(call)**
 
+### Added while building
+
+- **Before the start** the clerk sees the camera and the sound level. Only this computer does, and it
+  ends with the first change of mode. In `spec/Meeting.tla`: `LookIsBeforeTheMeeting`.
+- **Practice** is a meeting the server never hears of; it is thrown away at the end (`PracticeStaysHere`).
+- **The agenda** is the chamber's until the meeting ends and the municipality's after that, on the server
+  (`spec/Agenda.tla`: `OneStepEach`, `ClosedIsStill`, `ClerkHasTheLast`, `Agree`).
+- **The setup** can be saved by the window, or by an assistant between meetings: whole, checked, and only
+  over the version that was read. The one before is kept as `profile.before.toml`.
+- **`svale-mcp`** gives an assistant the station's commands as one who can't go on air.
+- **On the server's command line**: list, new keys, backup, export of everything, removal.
+- **The speech runtime takes no prompt**, so names from the seats can't steer it. A name is put right in the
+  whole meeting on the correction page instead.
+
 ### Order of the work
 
 This is several projects. Each gets its own plan and can be run and shown before the next

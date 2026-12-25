@@ -4,7 +4,7 @@
 set -u
 JAR=$(realpath "${1:?path to tla2tools.jar}"); cd "$(dirname "$0")"
 dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT; bad=0
-for c in Meeting MeetingLive Archive; do
+for c in Meeting MeetingLive Archive Agenda; do
   module=${c%Live}
   java -Xmx6g -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -noGenerateSpecTE -workers auto \
        -metadir "$dir/$c" -config $c.cfg $module > "$dir/$c.out" 2>&1

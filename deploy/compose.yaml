@@ -1,0 +1,28 @@
+# Svale's server with HTTPS.  Put the server's name in a file ".env" beside this one:
+#   SVALE_NAME=moter.kommune.no
+#   docker compose up -d --build
+services:
+  svale:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    image: svale-server
+    restart: unless-stopped
+    volumes: ["svale-data:/data"]
+    # The picture from the chambers, encrypted with a new key for each meeting.
+    ports: ["9001-9050:9001-9050/udp"]
+    ulimits: { nofile: { soft: 1048576, hard: 1048576 } }
+    read_only: true
+    tmpfs: ["/tmp", "/home/svale"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: { options: { max-size: 10m, max-file: "3" } }
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [svale]
+    environment: ["SVALE_NAME=${SVALE_NAME:?Write SVALE_NAME=your.server.name in deploy/.env}"]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    logging: { options: { max-size: 10m, max-file: "3" } }
+volumes:
+  svale-data:
+  caddy-data:

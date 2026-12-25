@@ -88,7 +88,7 @@ impl Db {
         // While it changes, the public is shown what was.
         let state = m.state.map_or_else(|| was.clone(), |s| state_name(s).to_string());
         t.execute("INSERT INTO meetings(id,place,local,title,began,state,agenda,files,open,item) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
-            ON CONFLICT(id) DO UPDATE SET title=?4,state=?6,agenda=CASE WHEN master OR agenda_own THEN agenda ELSE ?7 END,files=?8,open=?9,item=?10",
+            ON CONFLICT(id) DO UPDATE SET title=?4,state=?6,agenda=CASE WHEN agenda_own THEN agenda ELSE ?7 END,files=?8,open=?9,item=?10",
             params![id, p.id, m.id, m.title, m.began as i64, state, js(&m.agenda), js(&m.files), m.open, on])?;
         if on != was_on { say(&t, p.id, "agenda.item", &serde_json::json!({"meeting": id, "item": on, "title": m.item.and_then(|n| m.agenda.get(n - 1)).map(|i| &i.title)}))? }
         if state != was {

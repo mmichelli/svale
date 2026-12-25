@@ -1,0 +1,8 @@
+# HTTPS with a certificate that is fetched and renewed by itself.
+{$SVALE_NAME} {
+	encode zstd gzip
+	reverse_proxy svale:8080 {
+		# A chamber's line and a viewer who waits for the next piece both stay open.
+		flush_interval -1
+	}
+}

@@ -121,7 +121,7 @@ def assistant(d):
     assert use("go_to_item", to="next")["item"] == 1; assert "on item 1" in use("go_to_item", ok=False, to=2, **{"from": 2}); use("save_setup", ok=False, version="x", profile=setup); s.c.until("words", lambda x: x["line_count"] > 0); assert use("captions", last=1)["lines"][0]["text"]
     s.c.go("closed"); use("go_to_item", ok=False, to="next"); use("take_recess", ok=False); use("change_agenda", ok=False, agenda=["X"])
     # The station is started again: the assistant finds it.
-    s.c.go("ended"); s.p.terminate(); s.p.wait(); s.start(); s.c.until("up", lambda x: x["municipality"])
+    s.c.go("ended"); s.c.ask("agenda", ok=False, agenda=["X"]); s.p.terminate(); s.p.wait(); s.start(); s.c.until("up", lambda x: x["municipality"])
     try: use("status")
     except AssertionError: use("status")
     return f"{len(names)} tools"
