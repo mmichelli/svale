@@ -1,72 +1,114 @@
 /* Where the parts stand.  Only layout: a new look for a part belongs in parts.css. */
 .skip { position: absolute; left: -99rem; }
-.skip:focus { left: var(--apart); top: var(--apart); z-index: 9; background: var(--page); padding: var(--close) var(--apart); }
-.page { padding: var(--section) var(--side) var(--page-end); }
-.pair, .share, .find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--close); }
-/* An empty announcement takes no room, and is still there to be read out. */
-.share > [role=status]:empty { position: absolute; }
+.skip:focus { left: var(--apart); top: var(--apart); z-index: 9; background: var(--field); padding: var(--close) var(--apart); }
 
-/* The band */
-.inner { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--group); min-height: 4rem; padding: var(--close) var(--side); }
-.home { display: flex; align-items: center; gap: var(--inside); margin-right: auto; color: inherit; font: var(--name); text-decoration: none; }
-.home img { height: 2.75rem; width: auto; }
-.home img.own { max-width: 11rem; }
-.tongues select, #lock { padding-inline: var(--close); border: 0; background: none; font: var(--small); }
+/* The band: the municipality's name, and nothing that is not needed on every page. */
+.inner { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--group); min-height: 3.5rem; padding: var(--joined) var(--side); }
+.home { display: flex; align-items: center; gap: var(--inside); margin-right: auto; color: inherit; font: var(--label); text-decoration: none; }
+.home img { height: 2.5rem; width: auto; max-width: 11rem; }
+.tongues select, #lock { padding-inline: var(--close); border: 0; background: none; font: var(--meta); }
 .tongues option { background: var(--on-band); color: var(--on-white); }
 #lock { min-height: var(--height); } #lock:hover { text-decoration: underline; }
 .parts { display: flex; gap: var(--joined); margin-right: auto; }
-.parts a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 var(--inside); border-radius: var(--round); color: inherit; font: var(--label); text-decoration: none; }
+.parts a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 var(--inside); border-radius: var(--round); color: inherit; font: var(--label); font-weight: var(--reads); text-decoration: none; }
 .parts a:hover { background: var(--tint); }
 .bar:has(.parts:not([hidden])) .home { margin-right: 0; }
 
-/* The first page */
-.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--part) var(--page-end); align-items: start; padding: var(--section) var(--side) 0; }
-.hero.block { padding-block: var(--part) var(--section); align-items: center; }
-.hero:not(:has(> :nth-child(2):not([hidden]))) { grid-template-columns: 1fr; }
-.hero > div { display: grid; gap: var(--close); justify-items: start; }
-.hero h2 { font: var(--title); letter-spacing: var(--tight); }
-.hero .share { margin-top: var(--apart); }
+/* The grid.  On a phone there is one column; from 40rem the margin stands beside it,
+   and from 68rem the side as well.  Whatever is placed, is placed on these. */
+.page { padding: var(--page-end) var(--side); }
+.grid { display: grid; row-gap: var(--group); }
+.find .field, .turn h3 { min-width: 0; }
+.edge { font: var(--label); }
+.hero .edge { padding-top: var(--close); }
+@media (min-width: 40.01rem) {
+  .grid { grid-template-columns: var(--margin) minmax(0, 1fr); column-gap: var(--gutter); }
+  .grid > *, .sub > * { grid-column: 1 / -1; }
+  .sub, #out, .meetings, .meetings > li, .reading > div, .live, .words, .said, .before, .reading .turn, .case { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+  #out > h2, .words > h2 { grid-column: 1 / -1; }
+  .grid > .edge, .meetings time, .reading .turn h3, .case small { grid-column: 1; }
+  .grid > .mid, .meetings time + div, .hits, .reading .turn p, .case h3, #out > p, .words > .note { grid-column: 2; }
+  .page > .find .field { display: contents; } .page > .find label { align-self: center; } .page > .find input { grid-column: 2; }
+  .page > .find .pair { grid-column: 2; }
+}
+@media (min-width: 68.01rem) {
+  .grid { grid-template-columns: var(--margin) minmax(0, 1fr) var(--aside); }
+  .grid > .wide, #out, .reading > div { grid-column: 1 / 3; }
+  .grid > .side, .page > .find .pair { grid-column: 3; }
+  .two > .side, .reading > .side { grid-row: 1; }
+}
+
+/* The first page: the meeting that is on or comes next, then the search, then all that has been. */
+.hero { padding: var(--page-end) var(--side) 0; row-gap: var(--apart); }
+.hero > div { margin-bottom: var(--part); }
+.hero p + p { margin-top: var(--close); }
+.hero > div { display: grid; justify-items: start; }
+.hero h2 { font: var(--title); letter-spacing: var(--tighter); }
+.hero h2 a { text-decoration: none; } .hero h2 a:hover { text-decoration: underline .06em; }
+.hero h2 + p { margin-top: var(--inside); }
+.hero p { font: var(--lead); }
+.hero p.onair { font: var(--label); }
+.hero .share { margin-top: var(--group); }
+.hero .cases.plain span { padding-inline: 0; }
+.hero .cases.plain .here span { padding-inline: var(--inside); }
 .peek { display: block; }
-.find .field { flex: 1 1 16rem; }
-.page > .find { max-width: 42rem; align-items: end; }
-.two { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: var(--section) var(--page-end); align-items: start; margin-top: var(--section); }
-.two:has(> #coming[hidden]) { grid-template-columns: minmax(0, 1fr); }
-.two > #coming { order: 2; }
-#out, #coming, .meetings, .next { display: grid; gap: var(--group); }
-#out > h2:not(:first-child) { margin-top: var(--group); }
-.meetings > li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--joined) var(--apart); }
+.pair, .share, .find .pair { display: flex; flex-wrap: wrap; align-items: center; gap: var(--close) var(--apart); }
+/* An empty announcement takes no room, and is still there to be read out. */
+.share > [role=status]:empty { position: absolute; }
+.hero + .page { padding-top: var(--chapter); }
+.two { margin-top: var(--chapter); row-gap: var(--section); }
+#out { row-gap: var(--group); align-content: start; }
+#out > h2:not(:first-child) { margin-top: var(--section); }
+.meetings { row-gap: var(--part); }
+.meetings time { font: var(--item); }
+.meetings p { font: var(--meta); color: var(--soft); }
 .few { margin-top: var(--joined); }
-.next .share { gap: var(--joined) var(--apart); }
+.few li { font: var(--item); padding-block: calc(var(--joined) / 2); }
+.few :is(a, span) { display: block; }
+#coming, .next { display: grid; gap: var(--group); align-content: start; }
+.next li { display: grid; gap: var(--joined); }
+.next p, .next .share, .next details { font: var(--meta); }
 .next ol { padding: var(--close) 0; }
 .off h3 { text-decoration: line-through; }
-#coming > .share { display: grid; justify-items: start; }
-.hits { display: grid; gap: var(--group); max-width: 44rem; }
-.hits small { display: block; font: var(--small); color: var(--soft); }
+#coming > .share { display: grid; justify-items: start; font: var(--meta); }
+.hits { display: grid; gap: var(--group); }
+.hits a { display: block; text-decoration: none; } .hits a:hover q, .hits a:hover b { text-decoration: underline var(--hair); text-underline-offset: .2em; }
+.hits small { display: block; font: var(--meta); color: var(--soft); }
 
-/* One meeting */
-.stage { padding: var(--group) var(--side) var(--part); }
-.top { display: flex; align-items: start; justify-content: space-between; gap: var(--apart); margin-bottom: var(--group); }
-.top .what { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--joined) var(--apart); }
-.top .share { flex: none; }
-.watch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem); gap: var(--part); }
-.watch:has(> #agenda[hidden]) { grid-template-columns: minmax(0, min(100%, 128dvh)); }
+/* One meeting: its name, the picture with the agenda at its side, and under them what is said. */
+.stage { padding: var(--section) var(--side) 0; }
+.stage h1 { font: var(--title); letter-spacing: var(--tighter); }
+.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--apart); margin-bottom: var(--part); }
+.top .what { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--inside) var(--apart); }
+.top h1 { flex: 1 0 100%; }
+.when { font: var(--lead); } .when::first-letter { text-transform: uppercase; }
+.watch { row-gap: var(--apart); }
 .player { aspect-ratio: 16 / 9; }
-.player.away video { position: fixed; z-index: 5; right: var(--apart); bottom: var(--apart); width: min(22rem, 56vw); outline: var(--joined) solid var(--on-band); }
-.stand img { height: clamp(3.5rem, 10vw, 6rem); width: auto; }
-.stand img.own { max-width: 60%; }
-/* The agenda is as high as the picture, and no higher. */
-.panel { position: relative; min-height: 16rem; }
-.panel > div { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--close); }
-.panel h2 { font: var(--name); padding-inline: var(--inside); letter-spacing: 0; }
-.panel .cases { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
-.reading { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: var(--part) var(--page-end); align-items: start; }
-.words { display: grid; gap: var(--group); }
-.said, .before { display: grid; gap: var(--apart); }
-.live { display: grid; gap: var(--apart); }
-.before p { font: var(--text); color: var(--soft); }
+.player:has(.stand:not([hidden])) { aspect-ratio: auto; padding: var(--section) var(--part); border-radius: var(--corner); background: var(--field); }
+.player.away video { position: fixed; z-index: 5; right: var(--side); bottom: var(--apart); width: min(var(--aside), 56vw); }
+.panel .cases { margin-inline: calc(-1 * var(--inside)); }
+@media (min-width: 68.01rem) {
+  /* The agenda is as high as the picture, and no higher. */
+  .panel { position: relative; min-height: 16rem; }
+  .panel > div { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .panel .cases { flex: 1; margin: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+  .tools { position: sticky; top: var(--group); }
+}
+/* What is said now must be near the picture, so on a small screen the agenda gives way to it. */
+@media (max-width: 68rem) { main:has(#live:not([hidden])) .panel .cases { max-height: 12rem; overflow-y: auto; } }
+.reading { row-gap: var(--part); align-items: start; }
+.reading > div, .words, .live { row-gap: var(--group); }
+.said, .before { row-gap: var(--apart); }
+.said, .before, .words, .live { display: grid; }
+.before p { font: var(--text); }
+.case { margin-top: var(--part); align-items: baseline; }
+.case:first-child { margin-top: 0; }
+.case h3 { font: var(--heading); letter-spacing: var(--snug); }
+.case small { font: var(--small); color: var(--soft); }
+.note { font: var(--meta); color: var(--soft); }
 .picking .turn a { outline: var(--hair) dashed var(--link); }
-.tools { position: sticky; top: var(--group); display: grid; gap: var(--group); }
-.tools > div { display: grid; gap: var(--close); justify-items: start; }
+.tools { display: grid; gap: var(--group); align-content: start; }
+.tools > div { display: grid; gap: var(--close); justify-items: start; font: var(--meta); }
 .tools .find { display: block; }
 
 /* The clerk's page */
@@ -79,20 +121,21 @@
 .sheet > .all { grid-column: 1 / -1; }
 .once { display: grid; gap: var(--apart); justify-items: start; max-width: 54rem; }
 .once pre { width: 100%; }
-.looking { display: grid; grid-template-columns: 21rem minmax(0, 1fr); gap: var(--part) var(--page-end); margin-top: var(--apart); }
+.looking { display: grid; grid-template-columns: var(--aside) minmax(0, 1fr); gap: var(--part) var(--gutter); margin-top: var(--apart); }
 .looking > div { display: grid; gap: var(--group); align-content: start; }
-.frame { overflow: hidden; aspect-ratio: 8 / 5.4; border: var(--hair) solid var(--edge); }
+.frame { border-radius: var(--round); overflow: hidden; aspect-ratio: 8 / 5.4; border: var(--hair) solid var(--edge); }
 .frame iframe { width: 200%; height: 200%; border: 0; transform: scale(.5); transform-origin: 0 0; }
 .check + p { margin-left: var(--part); }
 
 /* Correcting */
 #desk > :not(:first-child) { margin-top: var(--close); }
-.desk { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: var(--part) var(--section); align-items: start; }
+.desk { display: grid; grid-template-columns: var(--aside) minmax(0, 1fr); gap: var(--part) var(--gutter); }
 #desk > .desk { margin-top: var(--part); }
 .desk > div { display: grid; gap: var(--apart); }
-.desk aside { position: sticky; top: 0; display: grid; gap: var(--group); max-height: 100dvh; overflow-y: auto; padding: var(--joined); margin: calc(-1 * var(--joined)); scrollbar-width: thin; }
-.desk aside > video { position: sticky; top: 0; z-index: 1; }
-.fix > li { display: grid; grid-template-columns: 3.5rem 11.5rem minmax(0, 1fr); gap: 0; align-items: start; }
+/* The picture is at the side of the line that is worked on, all the way down. */
+.desk aside { order: -1; display: grid; gap: var(--group); align-content: start; }
+.desk aside > video { position: sticky; top: var(--apart); z-index: 1; }
+.fix > li { display: grid; grid-template-columns: 3.5rem 11rem minmax(0, 1fr); gap: 0; align-items: start; }
 .fix li.cut { opacity: .55; }
 .fix .who { width: 100%; font-weight: var(--heads); text-overflow: ellipsis; }
 .play { min-height: var(--height); padding: 0; border: 0; background: none; color: var(--link); text-align: left; }
@@ -108,30 +151,19 @@
 .items textarea { margin-inline: calc(-1 * var(--inside)); width: calc(100% + 2 * var(--inside)); font-weight: var(--presses); }
 .items .pair { gap: 0 var(--close); }
 
-footer { display: grid; gap: var(--close); margin-top: var(--page-end); font: var(--small); color: var(--soft); }
+footer { display: grid; gap: var(--close); margin-top: var(--chapter); font: var(--small); color: var(--soft); }
 footer p { white-space: pre-line; }
 footer ul { display: flex; flex-wrap: wrap; gap: var(--close) var(--group); }
 .embed :is(.bar, footer, .skip, .page) { display: none; }
 .embed .stage { min-height: 100dvh; padding: var(--apart); }
 
 @media (max-width: 68rem) {
-  .two { gap: var(--section); grid-template-columns: minmax(0, 1fr) 17rem; }
-  .reading, .desk, .looking { grid-template-columns: minmax(0, 1fr); }
-  .tools { position: static; grid-row: 1; } .tools > div:first-of-type { display: flex; flex-wrap: wrap; }
-  .desk aside { position: static; grid-row: 1; max-height: none; overflow: visible; }
-}
-@media (max-width: 56rem) {
-  .hero, .two, .watch, .watch:has(> #agenda[hidden]) { grid-template-columns: minmax(0, 1fr); }
-  .hero > .peek { order: -1; }
-  .two > #coming { order: 0; }
-  .panel { min-height: 0; } .panel > div { position: static; } .panel .cases { overflow: visible; margin-inline: calc(-1 * var(--inside)); } .panel h2 { padding: 0; }
-  /* What is said now must be near the picture, so the agenda gives way to it. */
-  main:has(#live:not([hidden])) .cases { max-height: 12rem; overflow-y: auto; }
+  .desk, .looking { grid-template-columns: minmax(0, 1fr); }
+  .desk aside > video { position: static; }
 }
 @media (max-width: 40rem) {
-  .turn, .meetings > li, .rows > li, .sheet { grid-template-columns: minmax(0, 1fr); }
-  .turn p, .fix > li > :is(textarea, small, .tip) { grid-column: 1 / -1; }
-  .turn h3 small { display: inline; margin-left: var(--close); }
+  .rows > li, .sheet { grid-template-columns: minmax(0, 1fr); }
+  .fix > li > :is(textarea, small, .tip) { grid-column: 1 / -1; }
   .is { justify-content: start; }
   .fix > li { grid-template-columns: 3.75rem minmax(0, 1fr); }
   .inner { gap: 0 var(--joined); } .home { flex: 1 1 0; min-width: 0; } .home span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

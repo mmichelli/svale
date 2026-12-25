@@ -2,8 +2,8 @@
 <html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{TITLE}}</title><meta name="description" content="Møter i {{NAME}}: se direkte, finn igjen punkter på agendaen og søk i det som er sagt."><link rel="icon" href="/web/icon.svg"><link rel="stylesheet" href="/web/app.css"><!--STYLE--></head>
 <body><a class="skip" href="#main" data-t="skip">Hopp til innholdet</a>
 <header class="bar block"><div class="inner"><a class="home" href="/{{SLUG}}">{{BIRD}}<span>{{NAME}}</span></a><div class="tongues"></div></div></header>
-<main id="main"><h1 class="hid" data-t="meetings">Møter</h1><section id="now" class="hero" hidden></section>
+<main id="main"><h1 class="hid" data-t="meetings">Møter</h1><section id="now" class="hero grid" hidden></section>
 <div class="page"><p id="trouble" role="status"></p>
-<form class="find" role="search"><div class="field"><label for="q" data-t="search_label">Søk i alt som er sagt</label><input id="q" type="search" autocomplete="off" enterkeyhint="search"></div><button class="do" data-t="search">Søk</button><button class="do quiet" type="button" id="clear" data-t="clear" hidden>Vis alle møter</button></form>
-<div class="two"><section id="coming" hidden></section><div id="out" aria-live="polite"></div></div><noscript><p>Siden trenger JavaScript for å vise møtene.</p></noscript></div></main>
+<form class="find grid" role="search"><div class="field"><label for="q" data-t="search_label">Søk i alt som er sagt</label><input id="q" type="search" autocomplete="off" enterkeyhint="search"></div><div class="pair"><button class="do" data-t="search">Søk</button><button class="plainly" type="button" id="clear" data-t="clear" hidden>Vis alle møter</button></div></form>
+<div class="two grid"><section id="coming" class="side" hidden></section><div id="out" aria-live="polite"></div></div><noscript><p>Siden trenger JavaScript for å vise møtene.</p></noscript></div></main>
 <script type="module" src="/web/archive.js"></script></body></html>

@@ -1,12 +1,12 @@
 /* The parts.  A part has space inside it and none around it: how far it stands
    from the next is for the place it stands in (`gap` in pages.css). */
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-block: var(--page-end); }
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; scroll-padding-block: var(--page-end); }
 body { margin: 0; background: var(--page); color: var(--ink); font: var(--text); }
 h1, h2, h3, p, ul, ol, pre, fieldset, legend { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-h1, h2, h3 { text-wrap: balance; }
-h1 { font: var(--title); letter-spacing: var(--tight); }
+h1, h2, h3 { text-wrap: balance; overflow-wrap: break-word; }
+h1 { font: var(--head); letter-spacing: var(--tight); }
 h2 { font: var(--heading); letter-spacing: var(--snug); }
 h3 { font: var(--name); }
 p { max-width: var(--measure); text-wrap: pretty; }
@@ -26,8 +26,7 @@ h1:focus { outline: none; }
 /* A link in running text is underlined.  A name in a list leads somewhere too, and is underlined when pointed at. */
 a, .plainly { color: var(--link); text-decoration: underline var(--hair); text-underline-offset: .2em; }
 a:hover, .plainly:hover { text-decoration-thickness: 2px; }
-:is(h2, h3, .hits, .few) a { color: inherit; text-decoration: none; }
-:is(h2, h3, .few) a:hover, .hits a:hover :is(q, b) { text-decoration: underline var(--hair); text-underline-offset: .2em; }
+:is(h2, h3) a { color: inherit; }
 
 /* Button.  One in each part is filled: the likely next thing. */
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -37,19 +36,24 @@ button, select, summary { cursor: pointer; }
 .do.quiet { border-color: var(--edge); background: none; color: var(--ink); }
 .do.quiet:hover { background: var(--tint); }
 .do[aria-pressed=true], .do[aria-pressed=true]:hover { border-color: var(--fill); background: var(--fill); color: var(--on-fill); }
-.do:disabled { opacity: .5; cursor: default; }
-.do.less { min-height: 2.25rem; padding: var(--joined) var(--inside); font: var(--small); font-weight: var(--presses); }
-/* What is done now and then looks like the link it stands beside. */
-.plainly { min-height: 1.75rem; padding: 0; border: 0; background: none; }
+.do:disabled, .do:disabled:hover { border-color: var(--line); background: none; color: var(--soft); cursor: default; }
+/* What is done now and then, or on every row, looks like the link it stands beside. */
+.plainly, .do.less, .do.less:hover { min-height: 1.75rem; padding: 0; border: 0; background: none; }
+.do.less { color: var(--link); font: var(--meta); text-decoration: underline var(--hair); text-underline-offset: .2em; }
+.do.less:hover { text-decoration-thickness: 2px; }
+summary { width: fit-content; list-style: none; color: var(--link); text-decoration: underline var(--hair); text-underline-offset: .2em; }
+summary::-webkit-details-marker { display: none; }
 
 /* Field: its name over it, help under the name, what is wrong under the field. */
 .field { display: grid; gap: var(--close); align-content: start; }
 label, legend { font: var(--label); }
-input, textarea, select { min-height: var(--height); padding: var(--close) var(--inside); border: var(--hair) solid var(--edge); border-radius: var(--round); background: var(--page); }
+input, textarea, select { min-height: var(--height); padding: var(--close) var(--inside); border: var(--hair) solid var(--edge); border-radius: var(--round); background: var(--field); }
 .field :is(input:not([type=color]), textarea) { width: 100%; }
 :is(input, textarea, select):focus-visible { outline-offset: 0; }
 input[type=color] { width: 4rem; padding: var(--joined); cursor: pointer; }
-input[type=file] { font: var(--small); }
+input[type=file] { padding-left: var(--joined); font: var(--meta); }
+::file-selector-button { min-height: 2.25rem; margin-right: var(--inside); padding: 0 var(--inside); border: var(--hair) solid var(--ink); border-radius: var(--round); background: none; color: var(--ink); font: var(--label); cursor: pointer; }
+select { field-sizing: content; }
 fieldset { display: grid; gap: var(--close); border: 0; }
 legend { margin-bottom: var(--close); }
 .check { display: flex; gap: var(--inside); align-items: center; font: var(--text); }
@@ -58,58 +62,62 @@ legend { margin-bottom: var(--close); }
 .written { border-color: transparent; background: none; }
 textarea.written { display: block; width: 100%; min-height: 0; resize: none; field-sizing: content; }
 li:hover > .written { border-color: var(--edge); }
-.written:focus { border-color: var(--link); background: var(--page); }
+.written:focus { border-color: var(--link); background: var(--field); }
 
 /* How it stands, in words.  Only what is on air, or late, is filled. */
-.onair, .late { padding: var(--joined) var(--close); background: var(--air); color: var(--on-air); font: var(--small); font-weight: var(--heads); }
+.onair, .late { padding: var(--joined) var(--close); background: var(--air); color: var(--on-air); font: var(--label); }
 .cancelled, .bad { color: var(--warn); font-weight: var(--heads); }
 .state { min-height: 1.55em; }
 .state:empty { min-height: 0; }
 
-/* What is now: filled, wherever it is. */
-.here, .cases .here > :is(a, span), .turn a.here, .turn a.here:hover, .parts [aria-current], .parts [aria-current]:hover { background: var(--fill); color: var(--on-fill); }
-.cases .here { background: none; }
+/* What is now: on the tint and heavier, wherever it is.  It must not be louder than the picture. */
+.cases .here > :is(a, span), .turn a.here, .parts [aria-current] { background: var(--tint); }
+.cases .here b, .parts [aria-current] { font-weight: var(--presses); }
 
 /* Agenda */
-.cases :is(a, span) { display: grid; grid-template-columns: 3.75rem 1fr; padding: var(--close) var(--inside); color: inherit; font: var(--item); text-decoration: none; }
+.cases :is(a, span) { border-radius: var(--round); display: grid; grid-template-columns: 3.5rem 1fr; column-gap: var(--apart); padding: var(--close) var(--inside); color: inherit; font: var(--item); text-decoration: none; }
 .cases.plain span { grid-template-columns: 1fr; }
+.cases :is(time, i) { text-align: right; color: var(--soft); }
 .cases b { font-weight: inherit; }
 .cases a:hover { background: var(--tint); }
 
 /* Rows: one thing to a row, how it stands, and one thing to do with it.  The line leads the eye across. */
-.rows { border-bottom: var(--hair) solid var(--line); }
-.rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--close) var(--part); align-items: center; min-height: 4.5rem; padding-block: var(--inside); border-top: var(--hair) solid var(--line); }
-.is { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: var(--joined) var(--apart); }
+.rows { max-width: 60rem; border-bottom: var(--hair) solid var(--line); }
+.rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--close) var(--part); align-items: center; min-height: 3.5rem; padding-block: var(--inside); border-top: var(--hair) solid var(--line); }
+.is { font: var(--meta); display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: var(--joined) var(--apart); }
 .rows .is:last-child { grid-column: 2 / -1; }
 .rows > li > form { grid-column: 1 / -1; padding-block: var(--inside); }
 
 /* What was said: who and when in the margin, what in the column. */
-.turn { display: grid; grid-template-columns: 10rem minmax(0, 1fr); column-gap: var(--part); align-items: baseline; }
-.turn h3 small { display: block; font: var(--small); color: var(--soft); }
-.turn p { grid-column: 2; font: var(--said); }
+.turn h3 { font: var(--label); }
+.turn h3 small { margin-left: var(--close); font: var(--small); color: var(--soft); }
+.turn p { font: var(--said); }
+@media (min-width: 40.01rem) {
+  .turn { display: grid; grid-template-columns: var(--margin) minmax(0, 1fr); column-gap: var(--gutter); align-items: baseline; }
+  .turn h3 small { display: block; margin: 0; }
+  .turn p { grid-column: 2; }
+}
 .turn a { color: inherit; text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .turn a:hover { background: var(--tint); }
-.turn a.here mark { background: none; text-decoration: underline; }
-.turn .now { font: var(--caption); letter-spacing: var(--snug); min-height: 2.6em; }
+.turn .now { font: var(--caption); letter-spacing: var(--snug); min-height: 5rem; }
 
 /* A suggestion from the public */
-.tip { display: grid; gap: var(--close); padding: var(--inside); background: var(--tint); }
+.tip { display: grid; gap: var(--close); padding: var(--inside); border-radius: var(--round); background: var(--tint); }
 
 /* What is seldom needed */
 .fold > summary { font: var(--name); }
 .fold[open] > summary { margin-bottom: var(--inside); }
 
-dialog { width: min(34rem, 100% - 2rem); padding: var(--part); border: 0; background: var(--page); color: var(--ink); }
+dialog { width: min(34rem, 100% - 2rem); padding: var(--part); border: 0; border-radius: var(--corner); background: var(--field); color: var(--ink); }
 dialog::backdrop { background: var(--veil); }
 dialog form { display: grid; gap: var(--apart); justify-items: start; }
 dialog .field { width: 100%; }
 
-pre { padding: var(--apart); overflow-x: auto; background: var(--tint); font: var(--code); }
+pre { padding: var(--apart); overflow-x: auto; border-radius: var(--round); background: var(--field); font: var(--code); }
 
 /* The picture, or in large words why there is none. */
-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--black); }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--corner); background: var(--black); }
 .stand { display: grid; align-content: center; justify-items: start; gap: var(--apart); height: 100%; }
-.stand strong { font: var(--title); letter-spacing: var(--tight); }
-/* The bird is cut out like a sticker, so that its dark back is seen on any colour. */
-img:not(.own) { filter: drop-shadow(1px 0 0 var(--on-band)) drop-shadow(-1px 0 0 var(--on-band)) drop-shadow(0 1px 0 var(--on-band)) drop-shadow(0 -1px 0 var(--on-band)); }
+.stand strong { font: var(--head); letter-spacing: var(--tight); }
+.stand p { font: var(--lead); }
 img.own { object-fit: contain; padding: var(--joined); background: var(--on-band); }

@@ -54,13 +54,13 @@ impl Look {
     pub fn for_pages(&self) -> String { let mut v = json!(self); if let Some(o) = v.as_object_mut() { o.remove("css"); o.remove("colour"); } v.to_string() }
 
     /// The colour behind white words, on the pages and in the video.
-    pub fn banner(&self) -> Option<String> { self.colour.as_deref().and_then(rgb).map(|c| hex(light(c).back)) }
+    pub fn banner(&self) -> Option<String> { self.colour.as_deref().and_then(rgb).map(|c| hex(band(c))) }
     /// With another colour in its place, for one who only wants to see it.
     pub fn style(&self, instead: Option<Rgb>) -> String {
         let mut out = String::new();
         if let Some(c) = instead.or_else(|| self.colour.as_deref().and_then(rgb)) {
             let (l, d) = (light(c), dark(c));
-            out += &format!(":root {{ --brand: {}; --band: {}; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), hex(l.back), l.vars(), d.vars());
+            out += &format!(":root {{ --brand: {}; --band: {}; --on-band: #FFFFFF; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), hex(band(c)), l.vars(), d.vars());
         }
         out + &self.css
     }
@@ -69,7 +69,7 @@ impl Look {
 // ---- colours ----
 
 /// The page and the quieter text in `tokens.css`, by day and by night.
-const DAY: (Rgb, Rgb) = (WHITE, [76.0, 90.0, 110.0]);
+const DAY: (Rgb, Rgb) = ([225.0, 235.0, 244.0], [69.0, 83.0, 106.0]);
 const NIGHT: (Rgb, Rgb) = ([17.0, 24.0, 39.0], [174.0, 187.0, 203.0]);
 
 struct Shades { back: Rgb, on_back: Rgb, sky: Rgb }
@@ -80,6 +80,8 @@ fn shades(c: Rgb, (page, soft): (Rgb, Rgb), towards: Rgb) -> Shades {
 }
 fn light(c: Rgb) -> Shades { shades(c, DAY, BLACK) }
 fn dark(c: Rgb) -> Shades { shades(c, NIGHT, WHITE) }
+/// The band has white words on it wherever it is shown, so it is held against white and not against the page.
+fn band(c: Rgb) -> Rgb { shades(c, (WHITE, [76.0, 90.0, 110.0]), BLACK).back }
 
 // ---- what is asked for ----
 
@@ -89,7 +91,9 @@ pub async fn style(State(app): State<Shared>, Path(slug): Path<String>, Query(q)
     let p = app.db.place(&slug)?.ok_or_else(gone)?;
     Ok(([(header::CONTENT_TYPE, "text/css; charset=utf-8"), (header::CACHE_CONTROL, "public, max-age=60"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")],  {
         // The clerk's own page takes the colour only: styles made for the public could hide something there.
-        let look = if q.bare { Look { css: String::new(), ..p.look } } else { p.look };
+        let mut look = if q.bare { Look { css: String::new(), ..p.look } } else { p.look };
+        // One who tries Svale's own colours asks for none.
+        if q.colour.as_deref() == Some("none") { look.colour = None; }
         look.style(q.colour.and_then(|c| rgb(&format!("#{c}"))))
     }).into_response())
 }

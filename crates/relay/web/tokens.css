@@ -7,20 +7,28 @@
 :root {
   color-scheme: light dark;
 
-  /* Type: six sizes, each a step of 1.2 from 18 px.  Weight, size and lead go together. */
+  /* Type: whole pixels, on lines that are multiples of four.  Weight, size and lead go together.
+     The title is four times the text; between them there is little, so that it is seen which is which. */
   --face: "Schibsted Grotesk", system-ui, sans-serif;
-  --reads: 400; --presses: 500; --heads: 700;
-  --small:   var(--reads) .9375rem/1.4 var(--face);
-  --text:    var(--reads) 1.125rem/1.55 var(--face);
-  --label:   var(--presses) 1.125rem/1.3 var(--face);
-  --name:    var(--heads) 1.125rem/1.3 var(--face);
-  --item:    var(--reads) 1.125rem/1.35 var(--face);
-  --said:    var(--reads) 1.35rem/1.5 var(--face);
-  --heading: var(--heads) 1.62rem/1.2 var(--face);
-  --caption: var(--reads) 1.944rem/1.3 var(--face);
-  --title:   var(--heads) 2.8rem/1.1 var(--face);
-  --code:    var(--reads) .9375rem/1.5 ui-monospace, monospace;
-  --tight: -.02em; --snug: -.01em; --measure: 34em;
+  --reads: 400; --presses: 600; --heads: 700;
+  --small:   var(--reads) .9375rem/1.25rem var(--face);   /* 15/20: a time, help, the foot */
+  --meta:    var(--reads) 1rem/1.5rem var(--face);        /* 16/24: how it stands, where a hit is from */
+  --label:   var(--presses) 1rem/1.5rem var(--face);      /* 16/24: what is pressed, a field's name, who speaks */
+  --text:    var(--reads) 1.125rem/1.75rem var(--face);   /* 18/28: reading */
+  --item:    var(--reads) 1.125rem/1.5rem var(--face);    /* 18/24: a line in a list */
+  --name:    var(--presses) 1.125rem/1.5rem var(--face);  /* 18/24: a thing in a list */
+  --said:    var(--reads) 1.3125rem/2rem var(--face);     /* 21/32: what was said */
+  --lead:    var(--reads) 1.5rem/2rem var(--face);        /* 24/32: when and where, under a title */
+  --heading: var(--presses) 1.5rem/2rem var(--face);      /* 24/32: a section */
+  --caption: var(--reads) 2rem/2.5rem var(--face);        /* 32/40: what is being said */
+  --head:    var(--presses) 2.5rem/2.75rem var(--face);     /* 40/44: the title of a page one works in */
+  --title:   var(--presses) 4.5rem/4.5rem var(--face);      /* 72/72: the meeting */
+  --code:    var(--reads) .9375rem/1.5rem ui-monospace, monospace;
+  --tighter: -.035em; --tight: -.025em; --snug: -.01em; --measure: 34em;
+
+  /* The grid: every page has the same three columns.  The margin holds when and who,
+     the middle what, and the side what goes with it. */
+  --margin: 11rem; --aside: 24rem; --gutter: 2rem;
 
   /* Space: how far apart things are says how much they have to do with each other. */
   --joined: .25rem;   /*  4: a name and the line that belongs to it */
@@ -30,24 +38,27 @@
   --group: 1.5rem;    /* 24: one question and the next, one row and the next */
   --part: 2rem;       /* 32: columns, and parts of one section */
   --section: 3rem;    /* 48: before a heading */
-  --page-end: 4.5rem; /* 72: before the page begins to be about something else */
+  --page-end: 4.5rem; /* 72: from the band to the title, and at the end */
+  --chapter: 6rem;    /* 96: before the page begins to be about something else */
   --side: max(1.5rem, (100vw - 77rem) / 2);
 
-  /* Shape: round is what can be pressed or written in.  All else is square. */
-  --round: .25rem; --height: 2.75rem; --hair: 1px; --ring: 3px;
+  /* Shape: as in the window.  What can be pressed or written in is round, and so is a picture or a sheet that lies on the ground. */
+  --round: .5rem; --corner: .75rem; --height: 2.75rem; --hair: 1px; --ring: 3px;
 
-  /* Colour, by what it is for. */
-  --page: #FFFFFF; --ink: #131C2B; --soft: #4C5A6E; --line: #C9D3DE; --edge: #7C8A9C;
-  --fill: #1B2F5B; --on-fill: #FFFFFF; --link: #1F4DA1; --tint: #D0E2F2; --mark: #FFE08A; --warn: #A8321A;
-  --band: #1B2F5B; --on-band: #FFFFFF; --on-white: #131C2B; --air: #A8321A; --on-air: #FFFFFF;
-  --black: #000000; --veil: rgb(10 15 24 / .65);
+  /* Colour, by what it is for: the window's own.  The ground is the pale sky, what is written in is white on it,
+     and the band is white until the municipality gives it a colour. */
+  --page: #E1EBF4; --field: #FFFFFF; --ink: #131C2B; --soft: #45536A; --line: #B7C6D8; --edge: #76859A;
+  --fill: #1F4DA1; --on-fill: #FFFFFF; --link: #1F4DA1; --tint: #C3DAEF; --mark: #FFE08A; --warn: #A8321A;
+  --band: #FFFFFF; --on-band: #131C2B; --on-white: #131C2B; --air: #A8321A; --on-air: #FFFFFF;
+  --black: #0A0F18; --veil: rgb(10 15 24 / .65);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --page: #151D2C; --ink: #EEF3F9; --soft: #AEBBCB; --line: #35435A; --edge: #7F8FA8; --fill: #A9C1F0; --on-fill: #111827; --link: #A9C1F0; --tint: #26364F; --mark: #6B5410; --warn: #FF9C82; }
+  :root { --page: #111827; --field: #1C2739; --ink: #EEF3F9; --soft: #AEBBCB; --line: #35435A; --edge: #7F8FA8; --fill: #A9C1F0; --on-fill: #111827; --link: #A9C1F0; --tint: #28354A; --mark: #6B5410; --warn: #FF9C82; --band: #1C2739; --on-band: #EEF3F9; }
 }
 /* Large spaces and large words shrink on a phone; what is near stays as near. */
+@media (max-width: 68rem) { :root { --margin: 8rem; --title: var(--presses) 3.5rem/3.5rem var(--face); } }
 @media (max-width: 40rem) {
-  :root { --title: var(--heads) 1.944rem/1.15 var(--face); --heading: var(--heads) 1.35rem/1.25 var(--face); --caption: var(--reads) 1.62rem/1.35 var(--face); --said: var(--reads) 1.125rem/1.55 var(--face); --part: 1.5rem; --section: 2.25rem; --page-end: 3rem; --side: 1.25rem; }
+  :root { --title: var(--presses) 2.25rem/2.5rem var(--face); --tighter: -.025em; --head: var(--presses) 2rem/2.25rem var(--face); --heading: var(--presses) 1.3125rem/1.75rem var(--face); --lead: var(--reads) 1.25rem/1.75rem var(--face); --caption: var(--reads) 1.625rem/2.125rem var(--face); --said: var(--reads) 1.125rem/1.75rem var(--face); --part: 1.5rem; --section: 2.25rem; --page-end: 2.5rem; --chapter: 3.5rem; --side: 1.25rem; --gutter: 1rem; }
 }
 /* On the municipality's colour the same parts are used, and only the values are others. */
-.block { --page: var(--band); --ink: var(--on-band); --soft: var(--on-band); --link: var(--on-band); --edge: var(--on-band); --fill: var(--on-band); --on-fill: var(--on-white); --tint: rgb(0 0 0 / .25); --warn: var(--on-band); background: var(--band); color: var(--on-band); }
+.block { --page: var(--band); --ink: var(--on-band); --soft: var(--on-band); --link: var(--on-band); --edge: var(--on-band); --fill: var(--on-band); --on-fill: var(--on-white); --tint: color-mix(in srgb, var(--on-band) 14%, transparent); --warn: var(--on-band); background: var(--band); color: var(--on-band); }

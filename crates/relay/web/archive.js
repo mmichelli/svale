@@ -34,12 +34,14 @@ function drawNow({ m, p }) {
   const box = $("#now"), shown = !q && (m || p), live = shown && m?.state === "active" && !navigator.connection?.saveData && !document.documentElement.classList.contains("embed"); box.hidden = !shown;
   if (!live && peek) { peek.stop(); peek = null; }
   if (!shown) { box.replaceChildren(); return; }
-  box.classList.toggle("block", !!live);
+  box.classList.toggle("on", !!live);
   const about = m ? el("div", {}, el("h2", {}, el("a", { href: `/m/${m.id}` }, m.title)), m.state === "active" ? el("p", { class: "onair" }, t("live")) : el("p", {}, t(`stand_${m.state}`)), m.item ? el("p", {}, item(m.item, m.agenda[m.item - 1]?.title ?? "")) : null, el("div", { class: "share" }, el("a", { class: "do", href: `/m/${m.id}` }, t("watch"))))
     : el("div", { id: `plan-${p.id}` }, el("h2", {}, p.title), p.cancelled ? el("p", { class: "cancelled" }, t("cancelled")) : null, el("p", {}, el("time", { datetime: new Date(p.at).toISOString() }, near(p.at)), p.room ? el("span", {}, `, ${p.room}`) : null), el("div", { class: "share" }, p.cancelled ? null : calendar(p, { class: "do" }), pass(p, { class: "do quiet" }), el("span", { role: "status" })));
-  const old = box.firstElementChild, beside = live ? look_in(m.id) : items(m ? m.agenda.map(c => c.title) : p.agenda, m?.item);
+  const list = items(m ? m.agenda.map(c => c.title) : p.agenda, m?.item), picture = live ? look_in(m.id) : null;
   // The picture stays where it is while the words around it change: one that is moved stops.
-  if (live && beside.parentNode === box) old.replaceWith(about); else box.replaceChildren(...[about, beside].filter(Boolean));
+  for (const x of [...box.children]) if (x !== picture) x.remove();
+  if (picture) { picture.classList.add("wide"); box.prepend(about); if (picture.parentNode !== box) box.append(picture); if (list) { list.classList.add("side"); box.append(list); } }
+  else { box.append(about); if (list) { list.classList.add("mid"); box.append(el("h3", { class: "edge" }, t("cases")), list); } }
 }
 function drawComing(top) {
   const rest = plans.filter(p => p !== top), box = $("#coming"); box.hidden = !!q || !plans.length; if (box.hidden) return;

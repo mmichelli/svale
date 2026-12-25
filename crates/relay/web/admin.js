@@ -79,21 +79,23 @@ function drawPlans() {
       el("div", { class: "pair" }, p.meeting ? link(`/admin?m=${p.meeting}`, t("fix_title"), { class: "do quiet" }) : null, el("button", { class: "do quiet", "aria-label": `${t("change")}: ${p.title}, ${when(p.at)}`, onclick: () => edit(p) }, t("change")))))) : editing ? null : el("p", {}, t("no_plans")));
 }
 // ---- what the public gets, and how it looks ----
-const OURS = "#1b2f5b";
+const OURS = "#1f4da1";
+/** The municipality's own mark before its name, or the name alone. */
+const logoIn = (home, src) => { home.querySelector("img")?.remove(); if (src) home.prepend(Object.assign(home.ownerDocument.createElement("img"), { className: "own", src, alt: "" })); };
 function drawPublic() {
   const look = teller(), give = teller(), want = { colour: all.look.colour ?? null, logo: undefined };
   const frame = el("iframe", { src: `/${all.slug}?lang=${document.documentElement.lang}`, title: t("preview"), tabindex: -1, inert: true });
   // The page itself, with what is chosen put in.  Nobody else sees it before it is saved.
   const show = () => {
     const doc = frame.contentDocument, style = doc?.querySelector('link[href*="style.css"]'); if (!style) return;
-    const href = `/api/${all.slug}/style.css?colour=${(want.colour ?? OURS).slice(1)}`; if (style.getAttribute("href") !== href) style.setAttribute("href", href);
-    if (want.logo !== undefined) for (const i of doc.querySelectorAll(".home img")) i.src = want.logo ?? "/web/mark.svg";
+    const href = `/api/${all.slug}/style.css?colour=${want.colour?.slice(1) ?? "none"}`; if (style.getAttribute("href") !== href) style.setAttribute("href", href);
+    if (want.logo !== undefined) for (const home of doc.querySelectorAll(".home")) logoIn(home, want.logo);
   };
   frame.addEventListener("load", show);
   const save = el("button", { class: "do", type: "button", disabled: true, onclick: () => look.act(async () => {
     if (want.colour !== (all.look.colour ?? null)) all.look = (await api("/look", "PUT", { ...all.look, colour: want.colour })).look;
     if (want.logo !== undefined) all.logo = (await (want.logo ? api("/logo", "PUT", { image: want.logo }) : api("/logo", "DELETE"))).logo;
-    want.logo = undefined; save.disabled = drop.disabled = true; document.querySelector('link[href*="style.css"]').href = `/api/${all.slug}/style.css?bare=true&colour=${(want.colour ?? OURS).slice(1)}`; $(".home img").src = all.logo ?? "/web/mark.svg";
+    want.logo = undefined; save.disabled = drop.disabled = true; document.querySelector('link[href*="style.css"]').href = `/api/${all.slug}/style.css?bare=true&colour=${want.colour?.slice(1) ?? "none"}`; logoIn($(".home"), all.logo);
   }) }, t("look_use")), drop = el("button", { class: "do quiet", type: "button", disabled: true, onclick: () => draw() }, t("look_drop"));
   const chosen = () => { save.disabled = drop.disabled = false; look.say(t("look_only_you")); show(); };
   const colour = el("input", { type: "color", id: "l-colour", value: want.colour ?? OURS, oninput: () => { want.colour = colour.value; chosen(); } });

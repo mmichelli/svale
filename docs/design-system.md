@@ -88,26 +88,40 @@ All values are in `crates/relay/web/tokens.css`, all parts in `parts.css`, and
 as the pages. A test in `pages.rs` refuses a size, a space or a colour that is not
 in `tokens.css`; `tests/pages.mjs` checks that every part can be used by everybody.
 
+### The grid
+
+Every page has the same three columns with 32 px between them: a **margin** of
+176 px for when and who (a date, a speaker, a time, what a field is called), the
+**middle** for what, and a **side** of 384 px for what goes with it (the agenda
+beside the picture, the coming meetings, the tools beside the text). Under 68 rem
+the side goes below the middle, and on a phone there is one column. Lists inside
+take the columns over (`subgrid`), so a date on the first page and a speaker in a
+meeting begin at the same place. Nothing is placed anywhere else.
+
 ### Type on the pages
 
-Schibsted Grotesk, in the web folder with its licence and the Sami letters. The
-same steps of 1.2 as in the window, from 18 px, since a page is read at more
-distance and by more people. Weight, size and lead are one value and never set apart.
+Schibsted Grotesk, in the web folder with its licence and the Sami letters. Sizes
+are whole pixels on lines that are multiples of four. The title is four times the
+text and there is little between them, so that it is seen at once which is which.
+Weight, size and lead are one value and never set apart.
 
-| | Large | Phone | Lead | Weight | |
+| | Large | Phone | Line | Weight | |
 |---|---|---|---|---|---|
-| `title` | 45 | 31 | 1.1 | 700 | a page or a meeting; one on each page |
-| `caption` | 31 | 26 | 1.3 | 400 | what is said now |
-| `heading` | 26 | 22 | 1.2 | 700 | over a section |
-| `said` | 22 | 18 | 1.5 | 400 | what was said |
-| `name` | 18 | 18 | 1.3 | 700 | one thing in a list, a speaker |
-| `label` | 18 | 18 | 1.3 | 500 | what can be pressed, a field's name |
-| `text` | 18 | 18 | 1.55 | 400 | the rest |
-| `item` | 18 | 18 | 1.35 | 400 | agenda items |
-| `small` | 15 | 15 | 1.4 | 400 | what helps, and could be done without |
+| `title` | 72 | 36 | 72 / 40 | 700 | the meeting, on the public's pages |
+| `head` | 40 | 32 | 44 / 36 | 700 | the title of a page one works in |
+| `caption` | 32 | 26 | 40 / 34 | 400 | what is said now |
+| `heading` | 24 | 21 | 32 / 28 | 600 | over a section |
+| `lead` | 24 | 20 | 32 / 28 | 400 | when and where, under a title |
+| `said` | 21 | 18 | 32 / 28 | 400 | what was said |
+| `text` | 18 | 18 | 28 | 400 | the rest |
+| `name` | 18 | 18 | 24 | 600 | one thing in a list |
+| `item` | 18 | 18 | 24 | 400 | a line in a list |
+| `label` | 16 | 16 | 24 | 600 | what can be pressed, a field's name, who speaks |
+| `meta` | 16 | 16 | 24 | 400 | how it stands, where a hit is from |
+| `small` | 15 | 15 | 20 | 400 | a time, help, the foot |
 
 No line of text is wider than 34 em, which is about 65 letters. Figures are as wide
-as they are: this typeface's equally wide ones tear dates apart.
+as they are: this typeface's equally wide ones tear dates and times apart.
 
 ### Space
 
@@ -122,7 +136,8 @@ How far apart two things are says how much they have to do with each other.
 | `group` | 24 | 24 | one question or row and the next |
 | `part` | 32 | 24 | columns, parts of one section |
 | `section` | 48 | 36 | what came before and a heading |
-| `page-end` | 72 | 48 | what came before and something else altogether |
+| `page-end` | 72 | 40 | the band and the title; the end of the page |
+| `chapter` | 96 | 56 | what came before and something else altogether |
 
 1. The space inside a thing is less than the space round it.
 2. A heading has three times as much over it as under it.
@@ -131,16 +146,19 @@ How far apart two things are says how much they have to do with each other.
 
 ### Shape and colour
 
-Round corners, always 4 px, mean *this can be pressed or written in*. All else is
-square. What is now, and the likely next thing, are filled. One button in each part
-is filled. A thing on air, or late, is filled in the throat's rust.
+The pages have the window's colours, so that the two are seen to be one thing: the
+ground is the pale sky (`#E1EBF4`), what is written in is white on it with an edge,
+and ink, link and the rust of what is on air are the same. Corners are round as in
+the window: 8 px on what can be pressed or written in, 12 px on a picture or a sheet.
+The likely next thing is filled, one in each part. What is now lies on the tint and
+is heavier; it is never louder than the picture.
 
-Colours are named by what they are for: `page`, `ink`, `soft`, `line`, `edge`,
-`fill`, `link`, `tint`, `mark`, `warn`, `air`, `band`. The municipality chooses one,
-and `look.rs` works out the others. `.block` puts the same parts on that colour by
-giving the names other values. It is the band at the top of every page, and reaches
-down behind a meeting's picture and nothing else. The bird is cut out with a white
-edge; a logo of one's own stands on white.
+Colours are named by what they are for: `page`, `field`, `ink`, `soft`, `line`,
+`edge`, `fill`, `link`, `tint`, `mark`, `warn`, `air`, `band`. The band at the top
+is white until the municipality chooses a colour; then the band takes it, and
+`look.rs` works out button, link and tint from it. `.block` puts the same parts on
+that colour by giving the names other values. A logo of one's own stands before the
+name; without one there is the name alone.
 
 ### What stands where
 

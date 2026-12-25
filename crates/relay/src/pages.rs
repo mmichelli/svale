@@ -5,7 +5,7 @@ use axum::{extract::{Path, RawQuery, State}, http::{header, StatusCode}, respons
 
 /// The values, the parts, and where the parts stand, in that order and in one file.
 const CSS: &str = concat!(include_str!("../web/tokens.css"), include_str!("../web/parts.css"), include_str!("../web/pages.css"));
-const BIRD: &str = r#"<img src="/web/mark.svg" alt="" width="52" height="52">"#;
+const BIRD: &str = "";
 /// What the pages of one municipality have in common: its style, logo and own words.
 fn own(app: &Shared, p: &Place, page: &str) -> String {
     let page = page.replace("<!--STYLE-->", "<link rel=\"stylesheet\" href=\"/api/{{SLUG}}/style.css\">").replacen("<html ", "<html data-look=\"{{LOOK}}\" ", 1);

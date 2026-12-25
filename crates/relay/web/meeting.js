@@ -10,8 +10,11 @@ const hitsNow = () => { const q = find.value.trim().toLowerCase(); return q ? m.
 function drawRecorded() {
   const list = $(".said"); let who = null, text; list.replaceChildren();
   const q = find.value.trim(), only = q ? new Set(hitsNow()) : null;
+  // Where an item of the agenda begins it is said, so that one knows where in the meeting one reads.
+  const begun = only ? [] : m.agenda.filter(c => c.at_ms != null).sort((a, b) => a.at_ms - b.at_ms);
   for (const l of m.lines) {
     if (only && !only.has(l)) continue;
+    while (begun.length && begun[0].at_ms <= l.start_ms + 500) { const c = begun.shift(); list.append(el("div", { class: "case", id: `sak-${c.n}` }, el("small", {}, clock(c.at_ms)), el("h3", {}, c.title))); who = null; }
     // Whoever goes on speaking goes on in the same paragraph, until it is a long one.
     if (l.speaker !== who || only || text.childElementCount >= 6) { list.append(el("div", { class: "turn" }, el("h3", {}, l.speaker !== who || only ? l.speaker || t("unknown") : "", el("small", {}, clock(l.start_ms))), text = el("p"))); who = l.speaker; }
     text.append(el("a", { href: `?t=${Math.floor(l.start_ms / 1000)}`, "data-at": l.start_ms, onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); if (tipping) openTip(l); else go(l.start_ms); } }, ...marked(l.text, q)), " ");
