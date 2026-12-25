@@ -11,11 +11,12 @@ mod clerk;
 mod db;
 mod hooks;
 mod live;
+mod office;
 mod pages;
 mod public;
 
 use axum::{extract::DefaultBodyLimit, routing::{get, post, put}, Router};
-use std::{collections::{BTreeSet, HashMap}, path::PathBuf, sync::{Arc, Mutex}};
+use std::{collections::{BTreeSet, HashMap}, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
 pub struct OnLine { pub tx: tokio::sync::mpsc::Sender<svale_core::link::FromServer>, pub no: u64 }
 pub struct Sending { pub live: Arc<live::Live>, pub port: u16, pub passphrase: String }
@@ -90,6 +91,11 @@ async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<()
             println!("{name} is added. These keys are shown only now:\n  chamber key  {chamber}\n  admin key    {admin}");
             Ok(())
         }
+        Some("list") => office::list(&db),
+        Some("backup") => office::backup(&db, Path::new(args.get(2).ok_or("Usage: svale-relay backup FILE")?)),
+        Some("keys") => office::keys(&db, args.get(2).ok_or("Usage: svale-relay keys SLUG")?),
+        Some("export") => { let (Some(slug), Some(to)) = (args.get(2), args.get(3)) else { return Err("Usage: svale-relay export SLUG FOLDER".into()) }; office::export(&db, &data, slug, Path::new(to)) }
+        Some("remove") => office::remove(&db, &data, args.get(2).ok_or("Usage: svale-relay remove SLUG NAME")?, args.get(3).map_or("", String::as_str)),
         Some("serve") => {
             let ports = arg("--media-ports").unwrap_or_else(|| "9001-9050".into());
             let (a, b) = ports.split_once('-').and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?))).ok_or("--media-ports is two numbers, such as 9001-9050")?;
@@ -106,6 +112,6 @@ async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<()
             axum::serve(listener, router(app)).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
             Ok(())
         }
-        _ => Err("Usage: svale-relay serve | add SLUG NAME".into()),
+        _ => Err("Usage: svale-relay serve | list | add SLUG NAME | keys SLUG | backup FILE | export SLUG FOLDER | remove SLUG NAME".into()),
     }
 }

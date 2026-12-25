@@ -60,6 +60,16 @@ def taken_out(d):
     assert r.post(f"/v1/meetings/{id}/cuts", {"from_ms": a, "to_ms": b}, method="DELETE")[0] == 200; soon("put back", lambda: (x := r.json(f"/api/meeting/{id}"))["video"] and "hemmelighet" in r.get(x["captions"]).decode(), 20)
     assert r.post(f"/v1/meetings/{id}/withdraw", {})[0] == 200; soon("withdrawn", lambda: status(r, f"/api/meeting/{id}")[0] == 404); assert r.json("/api/svaledal/search?q=hemmelighet")["hits"] == []
     assert not r.json("/api/svaledal/meetings")["meetings"]; return f"none of {len(gone)} packets left"
+def handed_over(d):
+    """Everything of a municipality in ordinary files, new keys, and then nothing left."""
+    r, s, id, m = held(d, 6); run = lambda *a, ok=True: (x := subprocess.run([f"{station.BIN}/svale-relay", *a, "--data", r.d], capture_output=True, text=True), ok == (x.returncode == 0) or (_ for _ in ()).throw(AssertionError(x.stderr)))[0]
+    out = f"{d}/out"; run("export", "svaledal", out); sums = subprocess.run(["sha256sum", "-c", "--quiet", "SHA256SUMS"], cwd=out, capture_output=True, text=True); assert sums.returncode == 0, sums.stdout
+    for f in station.files(d): assert open(f, "rb").read() == open(f"{out}/{id}/{os.path.basename(f)}", "rb").read()
+    j = json.load(open(f"{out}/{id}/meeting.json")); assert j["title"] == "Kommunestyret" and j["lines"] and open(f"{out}/{id}/video.mp4", "rb").read() == r.get(m["video"]) and open(f"{out}/{id}/video.vtt").read() == r.get(m["captions"]).decode()
+    run("export", "svaledal", out, ok=False); run("backup", f"{d}/b.db"); assert sqlite3.connect(f"{d}/b.db").execute("SELECT count(*) FROM meetings").fetchone() == (1,)
+    old = r.admin; r.admin = __import__("re").search(r"admin key\s+(\w+)", run("keys", "svaledal").stdout)[1]; assert r.post("/v1/meetings", {}, key=old, method="GET")[0] == 401 and r.post("/v1/meetings", {}, method="GET")[0] == 200
+    s.p.terminate(); s.p.wait(); assert "Export them first" in run("remove", "svaledal", ok=False).stderr and status(r, m["video"])[0] == 200
+    run("remove", "svaledal", "Svaledal kommune"); assert status(r, m["video"])[0] == 404 and not os.listdir(f"{r.d}/meetings") and not r.rows("SELECT rowid FROM words") and not r.rows("SELECT id FROM places"); return f"{len(j['lines'])} lines and every file whole; nothing left after"
 def told(d):
     """Another system is told in order, signed, although it fails at first and the server dies meanwhile."""
     got, fail = [], [3]
@@ -82,7 +92,7 @@ def told(d):
     soon("forgotten", lambda: not os.path.exists(f"{r.d}/meetings/{id}") and not r.rows("SELECT 1 FROM lines") and not r.rows("SELECT 1 FROM words"), 10); assert status(r, f"/api/meeting/{id}")[0] == 404
     return f"{len(got)} messages in order"
 if __name__ == "__main__":
-    wanted = [f for f in (corrected, taken_out, told) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (corrected, taken_out, handed_over, told) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(server.run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1500])
     sys.exit(not all(x[0] for x in done))

@@ -81,8 +81,8 @@ fn told(m: &crate::db::Row) -> Value {
         "agenda": m.agenda.iter().enumerate().map(|(n, i)| json!({"n": n + 1, "title": i.title, "at_ms": i.at_ms.filter(|t| !is_cut(&m.cuts, *t, *t + 1)).and_then(there)})).collect::<Vec<_>>()})
 }
 /// The lines the public may read, at the video's times.
-fn readable(app: &Shared, m: &crate::db::Row) -> Result<Vec<svale_core::captions::Segment>, Refuse> {
-    Ok(app.db.lines(&m.id, 0)?.into_iter().filter(|l| !l.speaker.is_empty() || !l.text.starts_with('[')).filter(|l| !is_cut(&m.cuts, l.start_ms, l.end_ms)).filter_map(|mut l| {
+pub fn readable(db: &crate::db::Db, m: &crate::db::Row) -> Result<Vec<svale_core::captions::Segment>, Refuse> {
+    Ok(db.lines(&m.id, 0)?.into_iter().filter(|l| !l.speaker.is_empty() || !l.text.starts_with('[')).filter(|l| !is_cut(&m.cuts, l.start_ms, l.end_ms)).filter_map(|mut l| {
         let (from, long) = (in_video(&m.spans, l.start_ms)?, l.end_ms - l.start_ms);
         (l.start_ms, l.end_ms) = (from, from + long);
         Some(l)
@@ -99,7 +99,7 @@ pub async fn meeting(State(app): State<Shared>, Path(id): Path<String>) -> Resul
     let m = seen(&app, &id)?;
     let mut v = told(&m);
     // Without a video there is nothing yet to check the words against.
-    v["lines"] = if m.video().is_some() { json!(readable(&app, &m)?) } else { json!([]) };
+    v["lines"] = if m.video().is_some() { json!(readable(&app.db, &m)?) } else { json!([]) };
     Ok(kept(Json(v), "public, max-age=5", "application/json"))
 }
 #[derive(Deserialize)]
@@ -115,7 +115,7 @@ pub async fn search(State(app): State<Shared>, Path(slug): Path<String>, Query(w
 pub async fn video(State(app): State<Shared>, Path((id, file)): Path<(String, String)>, r: Request) -> Result<Response, Refuse> {
     let m = seen(&app, &id)?;
     let no = m.video().ok_or_else(gone)?;
-    if file == format!("{no}.vtt") { return Ok(kept(svale_core::captions::vtt(&readable(&app, &m)?), "public, max-age=60", "text/vtt; charset=utf-8")) }
+    if file == format!("{no}.vtt") { return Ok(kept(svale_core::captions::vtt(&readable(&app.db, &m)?), "public, max-age=60", "text/vtt; charset=utf-8")) }
     if file != format!("{no}.mp4") { return Err(gone()) }
     let path = archive::video(&app.data.join("meetings").join(&m.id), no);
     let sent = tower_http::services::ServeFile::new_with_mime(path, &"video/mp4".parse::<mime::Mime>().expect("a kind")).try_call(r).await?;

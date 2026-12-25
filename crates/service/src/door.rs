@@ -16,6 +16,14 @@ fn name(dir: &Path) -> std::io::Result<Name<'static>> {
 
 pub enum Knock { Came(u64, mpsc::SyncSender<String>), Said(u64, Value), Left(u64) }
 
+/// One end of the line to a station: reading and writing go on at the same time.
+pub struct Line(Arc<Stream>);
+impl std::io::Read for Line { fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> { (&*self.0).read(b) } }
+impl Write for Line { fn write(&mut self, b: &[u8]) -> std::io::Result<usize> { (&*self.0).write(b) } fn flush(&mut self) -> std::io::Result<()> { (&*self.0).flush() } }
+/// The line to the station of this folder, as one to read from and one to write to.
+#[allow(dead_code)] // Used by the assistant's program, not by the station.
+pub fn connect(dir: &Path) -> std::io::Result<(Line, Line)> { let s = Arc::new(Stream::connect(name(dir)?)?); Ok((Line(s.clone()), Line(s))) }
+
 /// Whether another station already answers here.
 pub fn taken(dir: &Path) -> bool { name(dir).and_then(Stream::connect).is_ok() }
 

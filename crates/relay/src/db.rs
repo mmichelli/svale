@@ -247,6 +247,21 @@ impl Db {
         let mut s = c.prepare_cached("SELECT m.id FROM meetings m JOIN places p ON p.id=m.place WHERE m.state='ended' AND p.keep_days IS NOT NULL AND m.ended_at+p.keep_days*86400000<?")?;
         let r = s.query_map([now as i64], |r| r.get(0))?.collect(); r
     }
+    pub fn copy(&self, to: &Path) -> R<()> { self.lock().execute("VACUUM INTO ?", [to.to_string_lossy()]).map(|_| ()) }
+    /// Two new keys; the old ones are worth nothing from now on.
+    pub fn new_keys(&self, place: i64) -> R<(String, String)> {
+        let (chamber, admin) = (secret(), secret());
+        self.lock().execute("UPDATE places SET chamber_key=?,admin_key=? WHERE id=?", params![hash(&chamber), hash(&admin), place])?;
+        Ok((chamber, admin))
+    }
+    /// Its meetings have to be forgotten first.
+    pub fn remove_place(&self, place: i64) -> R<()> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        t.execute("DELETE FROM events WHERE place=?", [place])?;
+        t.execute("DELETE FROM places WHERE id=?", [place])?;
+        t.commit()
+    }
     pub fn forget(&self, id: &str) -> R<()> {
         let mut c = self.lock();
         let t = c.transaction()?;

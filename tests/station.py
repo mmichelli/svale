@@ -108,6 +108,23 @@ def setup(d):
     got = c.ask("profile")["result"]; c.ask("new", title="M"); c.at("idle"); c.go("active"); ai.ask("save_profile", ok=False, profile=p)
     got["profile"]["seat"][0]["speaker_name"] = "Karin"; assert c.ask("save_profile", profile=got["profile"], version=got["version"])["result"]["saved"]; assert c.state["meeting"]["state"] == "active" ; c.until("the new name", lambda x: x["seats"][0]["name"] == "Karin")
     assert "Kari" in open(f"{d}/profile/profile.before.toml").read(); return "nothing written until it was right; a name put right on air"
+def assistant(d):
+    """An assistant sets the room up from nothing and helps in a meeting, but the clerk starts it."""
+    env = {**os.environ}; p = subprocess.Popen([f"{BIN}/svale-mcp", "--data", d], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env); LEFT.append(p); n = 0
+    def rpc(method, **params):
+        nonlocal n; n += 1; p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": method, "params": params}) + "\n"); p.stdin.flush(); r = json.loads(p.stdout.readline()); assert r["id"] == n, r; return r.get("result", r)
+    def use(tool, ok=True, **a): r = rpc("tools/call", name=tool, arguments=a); t = r["content"][0]["text"]; assert r["isError"] != ok, t; return json.loads(t) if t[0] in "{[" else t
+    assert rpc("initialize", protocolVersion="2025-06-18")["protocolVersion"] == "2025-06-18"; p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); names = {t["name"] for t in rpc("tools/list")["tools"]}; assert "error" in rpc("nothing/here")
+    s = Station(d, None); assert not use("check")["ready"]; got = use("read_setup"); setup = {"name": "Svaledal kommune", "sound": "test", "camera": [{"id": "a", "source": "test"}], "seat": [{"mic_id": "1", "speaker_name": "Kari"}]}
+    assert use("save_setup", version=got["version"], profile=setup)["saved"] and use("check")["ready"]; assert isinstance(use("devices"), list)
+    use("prepare_meeting", title="Kommunestyret", agenda=["A", "B"]); s.c.at("idle"); assert use("ask_to_start")["offered"]; time.sleep(1); assert use("status")["meeting"]["state"] == "idle"; s.c.go("active")
+    assert use("go_to_item", to="next")["item"] == 1; assert "on item 1" in use("go_to_item", ok=False, to=2, **{"from": 2}); use("save_setup", ok=False, version="x", profile=setup); s.c.until("words", lambda x: x["line_count"] > 0); assert use("captions", last=1)["lines"][0]["text"]
+    s.c.go("closed"); use("go_to_item", ok=False, to="next"); use("take_recess", ok=False); use("change_agenda", ok=False, agenda=["X"])
+    # The station is started again: the assistant finds it.
+    s.c.go("ended"); s.p.terminate(); s.p.wait(); s.start(); s.c.until("up", lambda x: x["municipality"])
+    try: use("status")
+    except AssertionError: use("status")
+    return f"{len(names)} tools"
 def profile(d):
     """A profile that is broken while in use, and put right."""
     s = Station(d, None); c = s.c; assert not c.ask("check")["result"]["ready"]; c.ask("new", ok=False, title="M")
@@ -125,7 +142,7 @@ def run(f):
             for p in LEFT:
                 if p.args[2] == d and p.poll() is None: p.kill()
 if __name__ == "__main__":
-    wanted = [f for f in (whole, media_dies, station_dies, setup, profile) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (whole, media_dies, station_dies, setup, assistant, profile) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1100])
     sys.exit(not all(d[0] for d in done))

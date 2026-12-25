@@ -13,6 +13,7 @@
 //!   svale-service [--data DIR] [--profile DIR] [--engine "PROGRAM ARGS"]
 mod door;
 mod helper;
+mod place;
 mod station;
 mod store;
 mod uplink;
@@ -20,17 +21,10 @@ mod visca;
 
 use std::{path::PathBuf, sync::mpsc};
 
-fn data() -> PathBuf {
-    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if cfg!(windows) { var("LOCALAPPDATA").unwrap_or_default().join("Svale") }
-    else if cfg!(target_os = "macos") { var("HOME").unwrap_or_default().join("Library/Application Support/Svale") }
-    else { var("XDG_DATA_HOME").unwrap_or_else(|| var("HOME").unwrap_or_default().join(".local/share")).join("svale") }
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let arg = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
-    let dir = arg("--data").map_or_else(data, PathBuf::from);
+    let dir = arg("--data").map_or_else(place::data, PathBuf::from);
     // Said outright: with more than one to choose from, the library gives up when it first connects.
     // This one, though marked as old, needs no C compiler of its own, and what is sent here is public in the end.
     #[expect(deprecated)]
