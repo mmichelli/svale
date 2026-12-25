@@ -19,10 +19,10 @@
 .band.recess { background: #F2C14E; color: #131C2B; }
 .band.closed { background: #1B2F5B; color: #fff; }
 .band.idle, .band.ended { background: #98C4EA; color: #131C2B; }
-/* Recording is not a pause: striped when the server should have been there, and calm when none was chosen. */
-.band.away { background: repeating-linear-gradient(135deg, #F2C14E 0 18px, #E5AE33 18px 36px); color: #131C2B; }
+/* Recording is not a pause: orange when the server should have been there, and calm when none was chosen. */
+.band.away { background: #EE8A3C; color: #131C2B; }
 .band.recording { background: #1D5C57; color: #fff; }
-.band.practice { background: repeating-linear-gradient(135deg, #5B3F8C 0 18px, #4E3579 18px 36px); color: #fff; }
+.band.practice { background: #5B3F8C; color: #fff; }
 .band.changing { background: #4C5A6E; color: #fff; }
 
 /* The bar: what can be done now, always in the same place, each button with its key. */
@@ -64,6 +64,6 @@ levelbar block.high { background: #D98A00; }
 levelbar block.full { background: #C22B12; }
 levelbar block.empty { background: alpha(currentColor, .16); }
 .plans > row { padding: 7px 12px; }
-.plans > row.now { font-weight: 700; box-shadow: inset 4px 0 @accent_bg_color; }
+.plans > row.now { background: #98C4EA; color: #131C2B; font-weight: 700; }
 /* What is said for a moment never covers what can be pressed. */
 toast { margin-bottom: 96px; }

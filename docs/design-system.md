@@ -28,11 +28,11 @@ every theme, and they are used for nothing else:
 |---|---|
 | on air | `#A8321A` |
 | recess | `#F2C14E` |
-| recording only, because the server is away | the same, striped |
+| recording only, because the server is away | `#EE8A3C` |
 | recording, where no server is chosen | `#1D5C57` |
 | closed session | `#1B2F5B` |
 | not started | `#98C4EA` |
-| practice | violet stripes |
+| practice | violet, `#5B3F8C` |
 
 Each state has a sign of its own too, for those who do not tell the colours
 apart, and says for how long it has lasted.
@@ -57,6 +57,14 @@ larger or smaller, and the computer's own text size is followed.
 - Going off air is always one press. Going on air after a closed session asks first,
   and Enter means no.
 - A button that can do nothing now is dimmed, not gone: the others keep their places.
+
+## No ornament
+
+Nothing is there only to look designed. No coloured line along the side, top or
+bottom of something to mark it, no stripes, gradients, glows or glass, no labels
+in capitals over a heading, no arrows after a link. What is chosen, or is now, is
+filled with one plain colour and set in bold. A thin line may part the rows of a
+list.
 
 ## Room
 

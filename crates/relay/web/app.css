@@ -33,7 +33,7 @@ button { cursor: pointer; }
 .home img { width: 3.25rem; height: 3.25rem; }
 .tongues { display: flex; gap: .25rem; }
 .tongues button { min-height: 2.75rem; padding: 0 .6rem; border: 0; background: none; color: var(--soft); }
-.tongues button[aria-pressed=true] { color: var(--ink); font-weight: 700; box-shadow: inset 0 -3px var(--back); }
+.tongues button[aria-pressed=true] { color: var(--ink); font-weight: 700; }
 
 .do { min-height: 2.75rem; padding: .5rem 1.1rem; border: 0; border-radius: .4rem; background: var(--back); color: var(--on-back); font-weight: 700; }
 .do.quiet { background: var(--sky); color: var(--ink); }
@@ -99,7 +99,7 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0A0F18; 
 .said h3 { margin: 1.1rem .5rem .2rem; font-size: 1.0625rem; }
 .said button { display: block; width: 100%; padding: .3rem .5rem; border: 0; border-radius: .3rem; background: none; text-align: left; line-height: 1.5; }
 .said button:hover { background: var(--sky); }
-.said .here { background: var(--sky); box-shadow: inset 4px 0 var(--back); padding-left: .85rem; }
+.said .here, .said .here:hover { background: var(--back); color: var(--on-back); }
 .share { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; align-items: center; }
 @media (max-width: 60rem) {
   .watch { grid-template-columns: minmax(0, 1fr); }
@@ -180,5 +180,4 @@ footer ul { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: 0; paddin
 footer a { display: inline-block; padding-block: .3rem; }
 .embed :is(.bar, footer, .skip) { display: none; }
 .embed .page { width: 100%; padding: .5rem; }
-.embed body { border-top: 0; }
 .looks { align-items: center; } .looks label { min-width: 11rem; } input[type=color] { width: 4.5rem; padding: .25rem; cursor: pointer; }

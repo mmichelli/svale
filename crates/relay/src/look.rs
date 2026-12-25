@@ -57,7 +57,7 @@ impl Look {
         let mut out = String::new();
         if let Some(c) = self.colour.as_deref().and_then(rgb) {
             let (l, d) = (light(c), dark(c));
-            out += &format!(":root {{ --brand: {}; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\nbody {{ border-top: .5rem solid var(--brand); }}\n", hex(c), l.vars(), d.vars());
+            out += &format!(":root {{ --brand: {}; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), l.vars(), d.vars());
         }
         out + &self.css
     }
