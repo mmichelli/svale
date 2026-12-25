@@ -105,7 +105,7 @@ impl Main {
 fn encoder(kbit: u32) -> Result<(String, gst::Element)> {
     let key = (FPS * 2) as u32;
     let wanted = std::env::var("SVALE_ENCODER").ok();
-    for name in ["nvh264enc", "vah264enc", "vtenc_h264", "mfh264enc", "x264enc"] {
+    for name in ENCODERS {
         if wanted.as_deref().is_some_and(|w| w != name) { continue }
         let Ok(e) = gst::ElementFactory::make(name).build() else { continue };
         for (k, v) in [("bitrate", kbit.to_string()), ("gop-size", key.to_string()), ("key-int-max", key.to_string()), ("max-keyframe-interval", key.to_string()),
@@ -294,6 +294,9 @@ fn change(mode: Mode, gate: &Shared, main: &Main, setup: &Setup, mixer: &Source,
     Ok(())
 }
 
+/// The video encoders Svale can use, the graphics card's first.
+const ENCODERS: [&str; 5] = ["nvh264enc", "vah264enc", "vtenc_h264", "mfh264enc", "x264enc"];
+
 /// What this computer's GStreamer lacks, by the package each part comes in.
 fn missing() -> Vec<String> {
     let needs: [(&str, &[&str]); 5] = [
@@ -301,10 +304,11 @@ fn missing() -> Vec<String> {
         ("good plugins", &["level", "mp4mux", "jpegenc", "audiocheblimit", "audiodynamic", "gdkpixbufoverlay", "aacparse"]),
         ("bad plugins", &["srtsink", "rsvgoverlay", "rsvgdec", "webrtcdsp", "mpegtsmux", "h264parse"]),
         ("libav plugin", &["avenc_aac"]), ("core", &["queue", "tee", "filesink"])];
+    let encoder = ENCODERS.iter().any(|e| gst::ElementFactory::find(e).is_some());
     needs.iter().filter_map(|(package, parts)| {
         let gone: Vec<&str> = parts.iter().copied().filter(|p| gst::ElementFactory::find(p).is_none()).collect();
         (!gone.is_empty()).then(|| format!("{} (in GStreamer's {package})", gone.join(", ")))
-    }).collect()
+    }).chain((!encoder).then(|| "a video encoder, such as x264enc (in GStreamer's ugly plugins)".to_string())).collect()
 }
 
 fn work(say: Say) -> Result<()> {

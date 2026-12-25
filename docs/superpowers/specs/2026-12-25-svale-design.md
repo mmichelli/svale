@@ -1,7 +1,7 @@
 # Svale: a tool for showing, captioning and keeping meetings
 
 **Date:** 2026-12-25
-**Status:** Go-ahead given by the owner on 2026-12-25 ("no approval needed, work until the website and apps are ready"). The open questions were not answered; the assumptions written beside them are what is built, except question 3 (below).
+**Status:** Go-ahead given by the owner on 2026-12-25 ("no approval needed, work until the website and apps are ready"). The open questions were not answered; the assumptions written beside them are what is built, except questions 2 and 3 (below).
 
 Lines marked **(call)** are choices made while writing this up, not things the owner said.
 They are listed again at the end so they can be checked in one place.
@@ -14,7 +14,7 @@ described as a broadcaster, municipal or otherwise.
 A city council (kommunestyre) meeting is filmed, captioned, broadcast and archived by one
 program on the chamber PC and one server, with the clerk in charge and nothing else to
 operate. Svale is the third sister app after Elg and Ekorn and is built the way they are.
-Its server replaces `video_transcription_server` (the service behind `api.swiftner.com`).
+It is made for fun. It takes over from nothing: the older services have ended.
 
 The source is the owner's "Municipal Council Broadcast & Transcription Suite" specification
 (pasted 2026-12-25, kept in `docs/source-specification.md`). It gives the field names,
@@ -83,8 +83,7 @@ named under "Where this departs from the specification".
   beyond logo, lower third and slates.
 - Speaker recognition by voice. Who speaks comes from the microphone system or the clerk.
 - Accounts for the public, comments, or anything social.
-- The old server's jobs that are not live council meetings: transcribing uploaded and
-  linked files, translation, Stripe billing, the Studio frontend. See "Open questions".
+- Transcribing uploaded files, translation, billing, and bringing over anything from the old server.
 
 ## Anti-goals: what would make it a failure even if it works
 
@@ -139,7 +138,8 @@ Two decisions were put to the owner.
 2. *Replace it*: a Rust server built as specified, which takes the old one's place.
 3. *Standalone*: nothing to do with the old server.
 
-**Picked: 2, replace**, by the owner ("replace, it's all"), after first answering 3.
+**Picked: 3, standalone**, by the owner: first so, then "replace, it's all", and at last, on 2026-12-25,
+"No need to have anything replace the old server".
 
 ## The design
 
@@ -314,7 +314,7 @@ the network. `svale-service` therefore comes with the Linux window, in step 5. *
   there before the viewer reaches them, and are replaced by the finished segment; the
   archive's captions are made from finished segments only. **(call)**
 - **One server, many municipalities**, each with its chambers, keys and webhooks, as the
-  old server has organisations. **(call)**
+  a service has customers. **(call)**
 - **The chamber's files are the truth.** After the meeting, and whenever the network was
   away, the chamber uploads its local file segments and transcript (the upload queue in
   the Server view; an upload goes on where it stopped). The master file is made from those,
@@ -326,7 +326,7 @@ the network. `svale-service` therefore comes with the Linux window, in step 5. *
   publication until the clerk has said yes, in the Server view of the window or through
   the API **(call)**; the bundle goes to S3-compatible storage.
 - **Kept in** SQLite, inside the one program: nothing else to install, update or look after
-  for years, and a backup is a file. The old server's meetings can be read in once. **(call)**
+  for years, and a backup is a file. **(call)**
 
 ### Added while building
 
@@ -359,7 +359,6 @@ begins. **(call)**
 7. **Server, after the meeting**: master file, chapters, summaries, approval, archive.
 8. **The Mac window.**
 9. **The Windows window.**
-10. **Taking over from the old server**, as the first open question below is answered.
 
 ## Where this departs from the specification
 
@@ -370,31 +369,19 @@ begins. **(call)**
 | Whisper on a thread in the app, preview copied straight to a wgpu texture | Engine and media in processes of their own; preview handed over per system | The sister rule on C and C++, and anti-goal 2 |
 | `whisper-rs` (whisper.cpp), `silero-rs` | Elg's engine (sherpa-onnx, Silero) to begin with | It exists, runs NB-Whisper, and the contract lets it be swapped |
 | Two crates and a shared one | Ten parts, above | Follows from the rows above |
-| Server "standalone" by implication | Replaces `video_transcription_server` | The owner's pick |
 
 ## Open questions (the owner's)
 
-**1. What "replace" covers.** "Replace, it's all" can be read two ways, and the old server's own design notes
-(2026-08-03) say live recording there has been unused since October 2025 while uploaded
-and linked files were transcribed about 83,000 times in 90 days.
-
-- **As written here**: Svale replaces the old server's live council product. Uploads,
-  translation, billing, accounts and the Studio frontend are not in this design, and step
-  10 only moves the municipalities' meetings over.
-- **The other reading**: Svale's server takes over every job of the old one. Then users
-  and organisations, API keys, upload transcription, translation and Stripe are parts of
-  their own, each to be designed, and step 10 becomes several.
-
-**2. The chamber.** Which system does a real chamber PC run, does it have a graphics card,
+**1. The chamber.** Which system does a real chamber PC run, does it have a graphics card,
 and how do picture and sound reach it (SDI or HDMI capture card, NDI, RTSP from the
 cameras; USB or Dante from the mixer)? Until this is known the model size, the encoder and
 the capture sources are sized for the development machine only.
 
-**3. The public side.** Settled by the owner's asking for thousands of watchers and a
+**2. The public side.** Settled by the owner's asking for thousands of watchers and a
 website: the public player and a searchable archive are part of Svale, and can be embedded
 in the municipality's own site.
 
-**4. Closed sessions on disk.** Settled: the ministry's guide says closed
+**3. Closed sessions on disk.** Settled: the ministry's guide says closed
 meetings may not be transmitted or recorded. Nothing is.
 
 ## Left to the builder

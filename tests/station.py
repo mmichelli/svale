@@ -5,7 +5,7 @@
 """
 import json, os, signal, socket, subprocess, sys, tempfile, threading, time, traceback
 from concurrent.futures import ThreadPoolExecutor
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); BIN = f"{ROOT}/target/quick"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); BIN = os.environ.get("SVALE_BIN", f"{ROOT}/target/quick")
 PROFILE = '''name = "Svaledal kommune"
 sound = "test"
 [[camera]]
@@ -24,7 +24,7 @@ class Station:
         if profile: open(f"{d}/profile/profile.toml", "w").write(profile)
         self.start()
     def start(self):
-        self.p = subprocess.Popen([f"{BIN}/svale-service", "--data", self.d, "--engine", f"{BIN}/svale-engine-demo"], stderr=open(f"{self.d}/err", "a")); LEFT.append(self.p)
+        self.p = subprocess.Popen([f"{BIN}/svale-service", "--data", self.d, "--engine", f"{ROOT}/target/quick/svale-engine-demo"], stderr=open(f"{self.d}/err", "a")); LEFT.append(self.p)
         self.c = Guest(self.d)
     def child(self, name):
         return next(int(p) for p in subprocess.run(["pgrep", "-P", str(self.p.pid), "-f", name], capture_output=True, text=True).stdout.split())

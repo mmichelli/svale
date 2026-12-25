@@ -37,16 +37,16 @@ picture is about 3 Mbit/s, so the line is what limits: 300 viewers need 1 Gbit/s
 
 ## 2. The computer in the chamber
 
-There is no installer yet. On Linux with GTK 4.14, libadwaita 1.5 and GStreamer with its good, bad and
-libav plugins:
+On Linux, with GTK 4.14, libadwaita 1.5 and Rust:
 
 ```sh
 scripts/build.sh release
-target/release/svale
+packaging/linux/install.sh
 ```
 
-Captions need two things in `~/.local/share/svale/models`: `silero_vad.onnx`, and a folder
-`nb-whisper-…` with an encoder, a decoder and tokens. They are not fetched by themselves yet.
+This puts Svale among your applications, fetches the speech model (375 MB, once), and says how to get any
+GStreamer part the computer lacks. No root is needed. `~/.local/lib/svale/uninstall.sh` removes the program
+and leaves recordings and setup.
 
 1. Press **Sett opp rommet**. Write the municipality's name, add the cameras, and choose where the sound
    comes from.
@@ -61,7 +61,7 @@ Captions need two things in `~/.local/share/svale/models`: `silero_vad.onnx`, an
 help during a meeting. In the assistant's settings:
 
 ```json
-{ "mcpServers": { "svale": { "command": "/full/path/to/target/release/svale-mcp" } } }
+{ "mcpServers": { "svale": { "command": "/home/YOU/.local/bin/svale-mcp" } } }
 ```
 
 It can make a meeting ready, change the agenda and move to the next item. It can never put the room on

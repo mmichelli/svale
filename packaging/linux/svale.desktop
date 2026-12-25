@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Svale
+Comment=Film, caption and archive council meetings
+Comment[nb]=Film, tekst og arkiver kommunestyremøter
+Keywords=meeting;council;stream;captions;
+Keywords[nb]=møte;kommunestyre;sending;teksting;
+Exec=svale
+Icon=no.swiftner.Svale
+Categories=Office;
+StartupWMClass=no.swiftner.Svale

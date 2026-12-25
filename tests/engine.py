@@ -13,7 +13,7 @@ def wav(n): return subprocess.run(["ffmpeg", "-v", "error", "-i", f"{SPEECH}/{n}
 def quiet(s): return bytes(int(s * 16000) * 2)
 class Engine:
     def __init__(self):
-        self.p = subprocess.Popen([f"{ROOT}/target/quick/svale-engine", "--models", MODELS, "--threads", os.environ.get("THREADS", "3")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.p = subprocess.Popen([os.environ.get("SVALE_ENGINE", f"{ROOT}/target/quick/svale-engine"), "--models", MODELS, "--threads", os.environ.get("THREADS", "3")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self.log = []; self.t = threading.Thread(target=self.read); self.t.start(); self.at = 100_000
         while not self.of("ready"): assert self.p.poll() is None, self.log; time.sleep(.05)
     def read(self):
