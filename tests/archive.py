@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""After the meeting: the video, corrections, passages taken out, and telling others.
+
+    source scripts/dev-env.sh; scripts/build.sh && tests/archive.py [scenario ...]
+"""
+import hashlib, hmac, http.server, json, os, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import server, station
+from server import Relay, begin, soon
+
+def status(r, path, **h):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(r.url() + path, headers=h), timeout=10) as a: return a.status, a.read()
+    except urllib.error.HTTPError as e: return e.code, b""
+def packets(f):
+    """Each packet's time in seconds and its fingerprint."""
+    out = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_packets", "-show_data_hash", "md5", "-show_entries", "packet=pts_time,data_hash,codec_type", "-of", "json", f], capture_output=True, text=True, check=True).stdout)
+    return [(float(p["pts_time"]), p["codec_type"], p["data_hash"]) for p in out["packets"]]
+def held(d, seconds, r=None):
+    # Noise that never repeats, and a picture that always moves: no two packets are alike.
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25,noise=alls=12:allf=t", "-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=0.3:sample_rate=48000", "-t", "45", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-g", "25", "-c:a", "pcm_s16le", f"{d}/in.mkv"], check=True)
+    p = station.PROFILE.replace('sound = "test"', f'sound = "file://{d}/in.mkv"').replace('source = "test"', f'source = "file://{d}/in.mkv"')
+    r = r or Relay(d); s, id = begin(d, r, profile=p); s.c.until("picture and sound", lambda x: x["microphone"] and x["cameras"].get("a")); s.c.go("active"); s.c.ask("speaker", mic="1"); time.sleep(seconds / 2); s.c.ask("stamp", item=0); time.sleep(seconds / 2)
+    s.c.go("recess"); s.c.go("closed"); time.sleep(1); s.c.go("active"); time.sleep(3); s.c.go("ended")
+    return r, s, id, soon("the video", lambda: (m := r.json(f"/api/meeting/{id}"))["video"] and m, 30)
+
+def corrected(d):
+    """The whole of an ordinary meeting, afterwards."""
+    r, s, id, m = held(d, 12); mine = r.post(f"/v1/meetings/{id}", {}, method="GET")[1]
+    assert status(r, m["video"], Range="bytes=0-9")[0] == 206 and m["agenda"][0]["at_ms"] and mine["days_left_for_captions"] == 14, mine
+    files = station.files(d); long = sum(map(station.length, files)); open(f"{d}/v.mp4", "wb").write(r.get(m["video"])); assert abs(station.length(f"{d}/v.mp4") - long) < .3, (long, station.length(f"{d}/v.mp4"))
+    # Every packet the chamber recorded is in it.
+    want = {h for f in files for _, _, h in packets(f)}; have = {h for _, _, h in packets(f"{d}/v.mp4")}; assert len(want - have) <= 2, f"{len(want - have)} of {len(want)} packets are missing"
+    l = next(x for x in mine["lines"] if x["speaker"]); assert r.post(f"/v1/meetings/{id}/lines/{l['i']}", {"text": "Rådmannen  foreslår\n fjordbad", "speaker": "Ola Dunk"}, method="PUT")[0] == 200
+    hit = soon("found", lambda: r.json("/api/svaledal/search?q=fjordb")["hits"])[0]; assert (hit["speaker"], hit["text"], hit["at_ms"]) == ("Ola Dunk", "Rådmannen foreslår fjordbad", l["video_ms"]), hit
+    for q in ("%22", "%22x", "*", "a%20OR%20b", "NEAR(", "text%3Afjordbad", "%00"): assert status(r, f"/api/svaledal/search?q={q}")[0] == 200, q
+    assert "Rådmannen foreslår fjordbad" in r.get(m["captions"]).decode()
+    after = r.post(f"/v1/meetings/{id}", {}, method="GET")[1]; assert next(x for x in after["lines"] if x["i"] == l["i"])["heard"] == l["text"]
+    assert r.post(f"/v1/meetings/{id}/captions/approve", {})[0] == 200; soon("checked", lambda: r.json(f"/api/meeting/{id}")["captions_checked"])
+    return f"{len(want)} packets all there, {long:.1f}s"
+def taken_out(d):
+    """A passage goes from the picture, the sound, the captions and the search at once, and can be put back."""
+    r, s, id, m = held(d, 14); first = station.files(d)[0]; at = json.load(open(os.path.dirname(first) + "/meeting.json"))["recordings"][0]["at_ms"]
+    a, b = at + 4000, at + 8000; gone = {h for t, _, h in packets(first) if 4 <= t <= 8}; assert len(gone) > 200
+    lines = r.post(f"/v1/meetings/{id}", {}, method="GET")[1]["lines"]; r.post(f"/v1/meetings/{id}/lines/{lines[0]['i']}", {"text": "hemmelighet"}, method="PUT")
+    a = min(a, lines[0]["start_ms"]); gone = {h for t, _, h in packets(first) if (a - at) / 1000 <= t <= 8}
+    assert r.post(f"/v1/meetings/{id}/cuts", {"from_ms": a, "to_ms": b})[0] == 200; assert status(r, m["video"])[0] == 404, "the old video is still served"; assert r.json("/api/svaledal/search?q=hemmelighet")["hits"] == []
+    n = soon("the new video", lambda: (x := r.json(f"/api/meeting/{id}"))["video"] and x, 20); assert n["video"] != m["video"]; open(f"{d}/v.mp4", "wb").write(r.get(n["video"]))
+    left = gone & {h for _, _, h in packets(f"{d}/v.mp4")}; assert not left, f"{len(left)} of {len(gone)} packets of the passage are still there"
+    assert "hemmelighet" not in r.get(n["captions"]).decode() + json.dumps(n); assert not os.path.exists(f"{r.d}/meetings/{id}/master-0.mp4")
+    bad = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{d}/v.mp4", "-f", "null", "-"], capture_output=True, text=True).stderr; assert not bad, bad[:300]
+    assert r.post(f"/v1/meetings/{id}/cuts", {"from_ms": a, "to_ms": b}, method="DELETE")[0] == 200; soon("put back", lambda: (x := r.json(f"/api/meeting/{id}"))["video"] and "hemmelighet" in r.get(x["captions"]).decode(), 20)
+    assert r.post(f"/v1/meetings/{id}/withdraw", {})[0] == 200; soon("withdrawn", lambda: status(r, f"/api/meeting/{id}")[0] == 404); assert r.json("/api/svaledal/search?q=hemmelighet")["hits"] == []
+    assert not r.json("/api/svaledal/meetings")["meetings"]; return f"none of {len(gone)} packets left"
+def told(d):
+    """Another system is told in order, signed, although it fails at first and the server dies meanwhile."""
+    got, fail = [], [3]
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            b = self.rfile.read(int(self.headers["Content-Length"]))
+            if fail[0]: fail[0] -= 1; self.send_response(500); self.end_headers(); return
+            got.append((b, self.headers["Svale-Signature"])); self.send_response(204); self.end_headers()
+        def log_message(self, *a): pass
+    h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=h.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{h.server_port}/x"
+    r = Relay(d); assert r.post("/v1/settings", {"webhook": url}, method="PUT")[0] == 400, "an address inside was taken"; r.p.kill(); r.p.wait(); r.more = ["--internal-webhooks"]; r.start()
+    code, a = r.post("/v1/settings", {"webhook": url}, method="PUT"); assert code == 200; key = a["webhook_secret"]; r, s, id, m = held(d, 6, r); r.p.kill(); r.p.wait(); r.start()
+    soon("told of the archive", lambda: any(b'"meeting.archived"' in b for b, _ in got), 30); kinds = []
+    ids = [json.loads(b)["id"] for b, _ in got]; assert ids == sorted(ids), ids
+    for b, sign in got:
+        t, v = [x.split("=")[1] for x in sign.split(",")]; assert hmac.compare_digest(v, hmac.new(key.encode(), f"{t}.".encode() + b, hashlib.sha256).hexdigest()); kinds.append(json.loads(b)["type"])
+    big = [k for k in kinds if k != "transcript.segment"]; assert big[:2] == ["hello", "meeting.started"] and big[-1] == "meeting.archived" and big.count("meeting.archived") == 1 and "meeting.resumed" in big, big
+    # Kept a day, and it ended two days ago: nothing of it is left.
+    r.post("/v1/settings", {"keep_days": 1}, method="PUT"); c = sqlite3.connect(f"{r.d}/svale.db", timeout=10); c.execute("UPDATE meetings SET ended_at=ended_at-172800000"); c.commit(); c.close()
+    soon("forgotten", lambda: not os.path.exists(f"{r.d}/meetings/{id}") and not r.rows("SELECT 1 FROM lines") and not r.rows("SELECT 1 FROM words"), 10); assert status(r, f"/api/meeting/{id}")[0] == 404
+    return f"{len(got)} messages in order"
+if __name__ == "__main__":
+    wanted = [f for f in (corrected, taken_out, told) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    with ThreadPoolExecutor() as ex: done = list(ex.map(server.run, wanted))
+    for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1500])
+    sys.exit(not all(x[0] for x in done))

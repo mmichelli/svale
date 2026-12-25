@@ -31,6 +31,10 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let arg = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
     let dir = arg("--data").map_or_else(data, PathBuf::from);
+    // Said outright: with more than one to choose from, the library gives up when it first connects.
+    // This one, though marked as old, needs no C compiler of its own, and what is sent here is public in the end.
+    #[expect(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let run = || -> Result<(), String> {
         std::fs::create_dir_all(&dir).map_err(|e| format!("{} can't be made: {e}.", dir.display()))?;
         if door::taken(&dir) { return Err("Svale is already running for this user.".into()) }

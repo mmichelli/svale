@@ -1,12 +1,15 @@
 //! The server: chambers connect out to it, the public watches from it.
 //!
-//!   svale-relay serve [--data DIR] [--listen 127.0.0.1:8080] [--media-ports 9001-9050]
+//!   svale-relay serve [--data DIR] [--listen 127.0.0.1:8080] [--media-ports 9001-9050] [--internal-webhooks]
 //!   svale-relay add SLUG NAME      a new municipality; prints its two keys, once
 //!   svale-relay check [--data DIR]
 //!
 //! It speaks plain HTTP; a web server in front of it adds the certificate.
+mod archive;
 mod chamber;
+mod clerk;
 mod db;
+mod hooks;
 mod live;
 mod public;
 
@@ -17,6 +20,8 @@ pub struct OnLine { pub tx: tokio::sync::mpsc::Sender<svale_core::link::FromServ
 pub struct Sending { pub live: Arc<live::Live>, pub port: u16, pub passphrase: String }
 pub struct App {
     pub db: db::Db, pub data: PathBuf, pub packager: PathBuf,
+    /// Whether messages may go to addresses inside the network the server is in.
+    pub inside: bool,
     /// The chambers that are connected, by municipality.
     pub chambers: Mutex<HashMap<i64, OnLine>>,
     /// The meetings being sent.
@@ -39,6 +44,17 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/meetings/{id}/state", post(chamber::state))
         .route("/v1/meetings/{id}/agenda", post(chamber::agenda))
         .route("/v1/meetings/{id}/camera/preset", post(chamber::preset))
+        .route("/v1/settings", put(clerk::settings))
+        .route("/v1/meetings", get(clerk::all))
+        .route("/v1/meetings/{id}", get(clerk::one))
+        .route("/v1/meetings/{id}/lines/{i}", put(clerk::correct))
+        .route("/v1/meetings/{id}/captions/approve", post(clerk::approve_captions))
+        .route("/v1/meetings/{id}/cuts", post(clerk::cut).delete(clerk::uncut))
+        .route("/v1/meetings/{id}/withdraw", post(clerk::withdraw))
+        .route("/api/{slug}/meetings", get(public::meetings))
+        .route("/api/{slug}/search", get(public::search))
+        .route("/api/meeting/{id}", get(public::meeting))
+        .route("/video/{id}/{file}", get(public::video))
         .route("/live/{id}/index.m3u8", get(public::playlist))
         .route("/live/{id}/{run}/{file}", get(public::piece))
         .route("/live/{id}/now.json", get(public::now))
@@ -69,7 +85,9 @@ async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<()
             let ports = arg("--media-ports").unwrap_or_else(|| "9001-9050".into());
             let (a, b) = ports.split_once('-').and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?))).ok_or("--media-ports is two numbers, such as 9001-9050")?;
             let packager = std::env::current_exe()?.with_file_name(format!("svale-packager{}", std::env::consts::EXE_SUFFIX));
-            let app: Shared = Arc::new(App { db, data, packager, chambers: Mutex::default(), live: Mutex::default(), saying: Mutex::default(), ports: Mutex::new((a..=b).collect()), asked: Mutex::default(), viewers: Mutex::default(), now: tokio::sync::Mutex::default() });
+            let app: Shared = Arc::new(App { db, data, packager, inside: args.iter().any(|a| a == "--internal-webhooks"), chambers: Mutex::default(), live: Mutex::default(), saying: Mutex::default(), ports: Mutex::new((a..=b).collect()), asked: Mutex::default(), viewers: Mutex::default(), now: tokio::sync::Mutex::default() });
+            tokio::spawn(archive::work(app.clone()));
+            tokio::spawn(hooks::deliver(app.clone()));
             // Every viewer is a connection, and systems begin with room for a thousand.
             let room = rlimit::increase_nofile_limit(1 << 20).unwrap_or(0);
             if room < 10_000 { eprintln!("svale-relay: this system lets it have only {room} connections open") }

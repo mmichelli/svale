@@ -8,15 +8,18 @@ use svale_core::{captions::Segment, link::Meeting, meeting::State};
 const STEPS: &[&str] = &["
 CREATE TABLE places(id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, chamber_key TEXT UNIQUE NOT NULL, admin_key TEXT UNIQUE NOT NULL,
   keep_days INTEGER, need_yes INTEGER NOT NULL DEFAULT 1, hook_url TEXT, hook_secret TEXT);
-CREATE TABLE meetings(id TEXT PRIMARY KEY, place INTEGER NOT NULL REFERENCES places(id), local TEXT NOT NULL, title TEXT NOT NULL, began INTEGER NOT NULL, state TEXT NOT NULL,
+CREATE TABLE meetings(n INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, place INTEGER NOT NULL REFERENCES places(id), local TEXT NOT NULL, title TEXT NOT NULL, began INTEGER NOT NULL, state TEXT NOT NULL,
   agenda TEXT NOT NULL DEFAULT '[]', files TEXT NOT NULL DEFAULT '[]', open INTEGER NOT NULL DEFAULT 1, line_count INTEGER NOT NULL DEFAULT 0,
   spans TEXT NOT NULL DEFAULT '[]', master INTEGER NOT NULL DEFAULT 0, ended_at INTEGER, captions_ok_at INTEGER, withdrawn INTEGER NOT NULL DEFAULT 0,
-  draft TEXT, draft_no INTEGER NOT NULL DEFAULT 0, approved_no INTEGER NOT NULL DEFAULT 0, out_no INTEGER NOT NULL DEFAULT 0, cuts TEXT NOT NULL DEFAULT '[]', UNIQUE(place, local));
+  draft TEXT, draft_no INTEGER NOT NULL DEFAULT 0, approved_no INTEGER NOT NULL DEFAULT 0, out_no INTEGER NOT NULL DEFAULT 0, cuts TEXT NOT NULL DEFAULT '[]', cut_no INTEGER NOT NULL DEFAULT 0, made_no INTEGER NOT NULL DEFAULT -1, UNIQUE(place, local));
 CREATE TABLE lines(meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, i INTEGER NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, speaker TEXT NOT NULL, text TEXT NOT NULL,
   heard TEXT NOT NULL, PRIMARY KEY(meeting, i)) WITHOUT ROWID;
 CREATE TABLE files(meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, file TEXT NOT NULL, size INTEGER NOT NULL, sha TEXT NOT NULL, PRIMARY KEY(meeting, file)) WITHOUT ROWID;
 CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL REFERENCES places(id), kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0);
-CREATE VIRTUAL TABLE words USING fts5(text, speaker, meeting UNINDEXED, i UNINDEXED, tokenize='unicode61 remove_diacritics 0');
+CREATE INDEX events_of ON events(place, id);
+CREATE TABLE log(meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, at INTEGER NOT NULL, what TEXT NOT NULL);
+-- A line's number here is the meeting's n, times a million, and its own.
+CREATE VIRTUAL TABLE words USING fts5(text, speaker, tokenize='unicode61 remove_diacritics 0');
 "];
 
 pub struct Db(Mutex<Connection>);
@@ -26,7 +29,13 @@ pub struct Place { pub id: i64, pub slug: String, pub name: String, pub keep_day
 pub struct Row { pub id: String, pub place: i64, pub title: String, pub began: u64, pub state: String, pub agenda: Vec<svale_core::link::Item>, pub files: Vec<(String, u64)>, pub open: bool,
     /// Where each stretch of the master begins, in the meeting's time and the master's, and how long it is.
     pub spans: Vec<(u64, u64, u64)>, pub master: bool, pub ended_at: Option<u64>, pub captions_ok_at: Option<u64>, pub withdrawn: bool,
-    pub draft: Option<serde_json::Value>, pub draft_no: i64, pub approved_no: i64, pub out_no: i64, pub cuts: Vec<(u64, u64)> }
+    pub draft: Option<serde_json::Value>, pub draft_no: i64, pub approved_no: i64, pub out_no: i64, pub cuts: Vec<(u64, u64)>,
+    /// How often the cuts have changed, and which of those the video was made for.
+    pub cut_no: i64, pub made_no: i64 }
+impl Row {
+    /// The number of the video that may be seen, if there is one.
+    pub fn video(&self) -> Option<i64> { (self.master && !self.withdrawn && self.made_no == self.cut_no && !self.spans.is_empty()).then_some(self.made_no) }
+}
 
 pub fn now() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }
 pub fn hash(key: &str) -> String { hex(&Sha256::digest(key.as_bytes())) }
@@ -97,7 +106,7 @@ impl Db {
             for (i, l) in lines.iter().enumerate().skip(n - from) {
                 let i = (from + i) as i64;
                 t.execute("INSERT INTO lines VALUES(?1,?2,?3,?4,?5,?6,?6)", params![id, i, l.start_ms as i64, l.end_ms as i64, l.speaker, l.text])?;
-                t.execute("INSERT INTO words(text,speaker,meeting,i) VALUES(?,?,?,?)", params![l.text, l.speaker, id, i])?;
+                t.execute("INSERT INTO words(rowid,text,speaker) SELECT n*1000000+?2,?3,?4 FROM meetings WHERE id=?1", params![id, i, l.text, l.speaker])?;
                 say(&t, place, "transcript.segment", &serde_json::json!({"meeting": id, "line": i, "start_ms": l.start_ms, "end_ms": l.end_ms, "speaker": l.speaker, "text": l.text}))?;
                 n += 1;
             }
@@ -116,18 +125,130 @@ impl Db {
     pub fn has_file(&self, id: &str, file: &str, size: u64, sha: &str) -> R<()> { self.lock().execute("INSERT OR REPLACE INTO files VALUES(?,?,?,?)", params![id, file, size as i64, sha]).map(|_| ()) }
 }
 
+/// After the meeting.
+impl Db {
+    /// Meetings that are over, whose recordings are all here, and whose video is not made or no longer right.
+    pub fn unmade(&self) -> R<Vec<Row>> {
+        let ready = |m: &Row| -> R<bool> { let here = self.files(&m.id)?; Ok(m.files.iter().all(|(f, _)| here.contains(f))) };
+        let all: Vec<Row> = { let c = self.lock(); let mut s = c.prepare_cached(&format!("SELECT {ROW} FROM meetings WHERE state='ended' AND NOT open AND NOT withdrawn AND files<>'[]' AND made_no<>cut_no"))?; let r = s.query_map([], row)?.collect::<R<_>>()?; r };
+        all.into_iter().filter_map(|m| match ready(&m) { Ok(true) => Some(Ok(m)), Ok(false) => None, Err(e) => Some(Err(e)) }).collect()
+    }
+    /// The video is there.  False when it is no longer the one that is wanted.
+    pub fn made(&self, m: &Row, spans: &[(u64, u64, u64)]) -> R<bool> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        let first: bool = t.query_row("SELECT NOT master FROM meetings WHERE id=?", [&m.id], |r| r.get(0))?;
+        let n = t.execute("UPDATE meetings SET master=1,spans=?,made_no=? WHERE id=? AND cut_no=? AND NOT withdrawn", params![js(&spans), m.cut_no, m.id, m.cut_no])?;
+        if n == 1 && first { say(&t, m.place, "meeting.archived", &serde_json::json!({"meeting": m.id, "title": m.title}))? }
+        t.commit()?;
+        Ok(n == 1)
+    }
+    pub fn cut(&self, id: &str, c: (u64, u64), out: bool) -> R<bool> {
+        let mut db = self.lock();
+        let t = db.transaction()?;
+        let mut cuts: Vec<(u64, u64)> = serde_json::from_str(&t.query_row("SELECT cuts FROM meetings WHERE id=?", [id], |r| r.get::<_, String>(0))?).unwrap_or_default();
+        if cuts.contains(&c) == out { return Ok(false) }
+        if out { cuts.push(c) } else { cuts.retain(|x| *x != c) }
+        t.execute("UPDATE meetings SET cuts=?,cut_no=cut_no+1 WHERE id=?", params![js(&cuts), id])?;
+        note(&t, id, &format!("{} {}-{} ms", if out { "taken out" } else { "put back" }, c.0, c.1))?;
+        t.commit()?;
+        Ok(true)
+    }
+    pub fn withdraw(&self, place: i64, id: &str) -> R<()> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        t.execute("UPDATE meetings SET withdrawn=1,out_no=0 WHERE id=?", [id])?;
+        note(&t, id, "withdrawn")?;
+        say(&t, place, "meeting.withdrawn", &serde_json::json!({"meeting": id}))?;
+        t.commit()
+    }
+    pub fn approve_captions(&self, place: i64, id: &str) -> R<()> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        t.execute("UPDATE meetings SET captions_ok_at=? WHERE id=?", params![now() as i64, id])?;
+        note(&t, id, "captions approved")?;
+        say(&t, place, "captions.approved", &serde_json::json!({"meeting": id}))?;
+        t.commit()
+    }
+    pub fn correct(&self, id: &str, i: i64, text: Option<&str>, speaker: Option<&str>) -> R<bool> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        if t.execute("UPDATE lines SET text=coalesce(?3,text),speaker=coalesce(?4,speaker) WHERE meeting=?1 AND i=?2", params![id, i, text, speaker])? == 0 { return Ok(false) }
+        t.execute("UPDATE words SET text=coalesce(?3,text),speaker=coalesce(?4,speaker) WHERE rowid=(SELECT n*1000000+?2 FROM meetings WHERE id=?1)", params![id, i, text, speaker])?;
+        t.commit()?;
+        Ok(true)
+    }
+    /// Each line, and what the machine heard where that is something else now.
+    pub fn lines_to_correct(&self, id: &str) -> R<Vec<(i64, Segment, Option<String>)>> {
+        let c = self.lock();
+        let mut s = c.prepare_cached("SELECT i,start_ms,end_ms,speaker,text,nullif(heard,text) FROM lines WHERE meeting=? ORDER BY i")?;
+        let r = s.query_map([id], |r| Ok((r.get(0)?, Segment { start_ms: r.get::<_, i64>(1)? as u64, end_ms: r.get::<_, i64>(2)? as u64, speaker: r.get(3)?, text: r.get(4)? }, r.get(5)?)))?.collect(); r
+    }
+    pub fn log(&self, id: &str) -> R<Vec<(i64, String)>> { let c = self.lock(); let mut s = c.prepare_cached("SELECT at,what FROM log WHERE meeting=? ORDER BY at")?; let r = s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect(); r }
+
+    /// Lines with all these words, newest meeting first.
+    pub fn search(&self, place: i64, words: &str) -> R<Vec<(Row, Segment)>> {
+        // Each word in quotation marks, so that none is taken for a command; the last may be half written.
+        let q: Vec<String> = words.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).take(10).map(|w| format!("\"{w}\"")).collect();
+        if q.is_empty() { return Ok(vec![]) }
+        let found: Vec<(String, Segment)> = {
+            let c = self.lock();
+            let mut s = c.prepare_cached("SELECT m.id,l.start_ms,l.end_ms,l.speaker,l.text FROM words w JOIN meetings m ON m.n=w.rowid/1000000 JOIN lines l ON l.meeting=m.id AND l.i=w.rowid%1000000
+                WHERE words MATCH ? AND m.place=? AND NOT m.withdrawn ORDER BY m.began DESC,l.i LIMIT 300")?;
+            let r = s.query_map(params![format!("{}*", q.join(" ")), place], |r| Ok((r.get(0)?, Segment { start_ms: r.get::<_, i64>(1)? as u64, end_ms: r.get::<_, i64>(2)? as u64, speaker: r.get(3)?, text: r.get(4)? })))?.collect::<R<_>>()?; r
+        };
+        let mut meetings = std::collections::HashMap::new();
+        let mut out = Vec::new();
+        for (id, l) in found {
+            if !meetings.contains_key(&id) { if let Some(m) = self.meeting(&id)? { meetings.insert(id.clone(), m); } }
+            if let Some(m) = meetings.get(&id).filter(|m| !crate::archive::is_cut(&m.cuts, l.start_ms, l.end_ms)) { out.push((m.clone(), l)) }
+        }
+        Ok(out)
+    }
+
+    pub fn keep_days(&self, place: i64, days: Option<i64>) -> R<()> { self.lock().execute("UPDATE places SET keep_days=? WHERE id=?", params![days, place]).map(|_| ()) }
+    pub fn outlived(&self, now: u64) -> R<Vec<String>> {
+        let c = self.lock();
+        let mut s = c.prepare_cached("SELECT m.id FROM meetings m JOIN places p ON p.id=m.place WHERE m.state='ended' AND p.keep_days IS NOT NULL AND m.ended_at+p.keep_days*86400000<?")?;
+        let r = s.query_map([now as i64], |r| r.get(0))?.collect(); r
+    }
+    pub fn forget(&self, id: &str) -> R<()> {
+        let mut c = self.lock();
+        let t = c.transaction()?;
+        t.execute("DELETE FROM words WHERE rowid IN (SELECT m.n*1000000+l.i FROM meetings m JOIN lines l ON l.meeting=m.id WHERE m.id=?)", [id])?;
+        t.execute("DELETE FROM meetings WHERE id=?", [id])?;
+        t.commit()
+    }
+
+    pub fn hook(&self, place: i64, to: Option<(&str, &str)>) -> R<()> {
+        let c = self.lock();
+        if to.is_none() { c.execute("DELETE FROM events WHERE place=?", [place])?; }
+        c.execute("UPDATE places SET hook_url=?,hook_secret=? WHERE id=?", params![to.map(|t| t.0), to.map(|t| t.1), place]).map(|_| ())
+    }
+    pub fn events_waiting(&self, place: i64) -> R<i64> { self.lock().query_row("SELECT count(*) FROM events WHERE place=?", [place], |r| r.get(0)) }
+    /// The oldest message, when it is time to try it: later ones wait for it.
+    pub fn next_event(&self, place: i64, now: u64) -> R<Option<Event>> {
+        self.lock().query_row("SELECT id,kind,body,at,tries,next_at FROM events WHERE place=? ORDER BY id LIMIT 1", [place], |r| Ok((r.get::<_, i64>(5)?, Event { id: r.get(0)?, kind: r.get(1)?, body: r.get(2)?, at: r.get(3)?, tries: r.get(4)? }))).optional().map(|e| e.filter(|(at, _)| *at <= now as i64).map(|(_, e)| e))
+    }
+    pub fn event_taken(&self, id: i64) -> R<()> { self.lock().execute("DELETE FROM events WHERE id=?", [id]).map(|_| ()) }
+    pub fn event_later(&self, id: i64, at: u64) -> R<()> { self.lock().execute("UPDATE events SET tries=tries+1,next_at=? WHERE id=?", params![at as i64, id]).map(|_| ()) }
+}
+/// A message for the municipality's other systems.
+pub struct Event { pub id: i64, pub kind: String, pub body: String, pub at: i64, pub tries: u32 }
+fn note(c: &Connection, id: &str, what: &str) -> R<()> { c.execute("INSERT INTO log VALUES(?,?,?)", params![id, now() as i64, what]).map(|_| ()) }
+
 /// Something others are to be told, in the same transaction as what it is about.
 pub fn say(c: &Connection, place: i64, kind: &str, body: &serde_json::Value) -> R<()> {
     c.execute("INSERT INTO events(place,kind,body,at) SELECT id,?2,?3,?4 FROM places WHERE id=?1 AND hook_url IS NOT NULL", params![place, kind, body.to_string(), now() as i64]).map(|_| ())
 }
 fn js(v: &impl serde::Serialize) -> String { serde_json::to_string(v).unwrap_or_else(|_| "[]".into()) }
 fn place(r: &rusqlite::Row) -> R<Place> { Ok(Place { id: r.get(0)?, slug: r.get(1)?, name: r.get(2)?, keep_days: r.get(3)?, need_yes: r.get(4)?, hook_url: r.get(5)?, hook_secret: r.get(6)? }) }
-const ROW: &str = "id,place,title,began,state,agenda,files,open,spans,master,ended_at,captions_ok_at,withdrawn,draft,draft_no,approved_no,out_no,cuts";
+const ROW: &str = "id,place,title,began,state,agenda,files,open,spans,master,ended_at,captions_ok_at,withdrawn,draft,draft_no,approved_no,out_no,cuts,cut_no,made_no";
 fn row(r: &rusqlite::Row) -> R<Row> {
     fn un<T: serde::de::DeserializeOwned + Default>(s: String) -> T { serde_json::from_str(&s).unwrap_or_default() }
     let at = |v: Option<i64>| v.map(|v| v as u64);
     Ok(Row { id: r.get(0)?, place: r.get(1)?, title: r.get(2)?, began: r.get::<_, i64>(3)? as u64, state: r.get(4)?, agenda: un(r.get(5)?), files: un(r.get(6)?), open: r.get(7)?, spans: un(r.get(8)?), master: r.get(9)?,
-        ended_at: at(r.get(10)?), captions_ok_at: at(r.get(11)?), withdrawn: r.get(12)?, draft: r.get::<_, Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()), draft_no: r.get(14)?, approved_no: r.get(15)?, out_no: r.get(16)?, cuts: un(r.get(17)?) })
+        ended_at: at(r.get(10)?), captions_ok_at: at(r.get(11)?), withdrawn: r.get(12)?, draft: r.get::<_, Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()), draft_no: r.get(14)?, approved_no: r.get(15)?, out_no: r.get(16)?, cuts: un(r.get(17)?), cut_no: r.get(18)?, made_no: r.get(19)? })
 }
 
 #[cfg(test)]

@@ -12,19 +12,19 @@ from station import BIN, LEFT, PROFILE, Guest, Station
 def free(kind=socket.SOCK_STREAM):
     with socket.socket(socket.AF_INET, kind) as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
 class Relay:
-    def __init__(self, d, slug="svaledal"):
-        self.d = f"{d}/server"; os.makedirs(self.d, exist_ok=True); self.port, self.media = free(), free(socket.SOCK_DGRAM)
+    def __init__(self, d, slug="svaledal", more=()):
+        self.more = more; self.d = f"{d}/server"; os.makedirs(self.d, exist_ok=True); self.port, self.media = free(), free(socket.SOCK_DGRAM)
         out = subprocess.run([f"{BIN}/svale-relay", "add", slug, "Svaledal kommune", "--data", self.d], capture_output=True, text=True, check=True).stdout
         self.chamber, self.admin = re.findall(r"key\s+([0-9a-f]{48})", out); self.start()
     def start(self):
-        self.p = subprocess.Popen([f"{BIN}/svale-relay", "serve", "--data", self.d, "--listen", f"127.0.0.1:{self.port}", "--media-ports", f"{self.media}-{self.media + 2}"], stdout=subprocess.DEVNULL, stderr=open(f"{self.d}/err", "a")); LEFT.append(self.p)
+        self.p = subprocess.Popen([f"{BIN}/svale-relay", "serve", "--data", self.d, "--listen", f"127.0.0.1:{self.port}", "--media-ports", f"{self.media}-{self.media + 2}", *self.more], stdout=subprocess.DEVNULL, stderr=open(f"{self.d}/err", "a")); LEFT.append(self.p)
         soon("the server to answer", lambda: self.get("/healthz"))
     def url(self): return f"http://127.0.0.1:{self.port}"
     def get(self, path):
         with urllib.request.urlopen(self.url() + path, timeout=15) as r: return r.read()
     def json(self, path): return json.loads(self.get(path))
-    def post(self, path, body, key=None):
-        r = urllib.request.Request(self.url() + path, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {key or self.admin}"})
+    def post(self, path, body, key=None, method="POST"):
+        r = urllib.request.Request(self.url() + path, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {key or self.admin}"}, method=method)
         try:
             with urllib.request.urlopen(r, timeout=15) as a: return a.status, json.load(a)
         except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"{}")
@@ -39,8 +39,8 @@ def soon(what, f, seconds=15):
             if r := f(): return r
         except (OSError, KeyError, IndexError, TypeError, sqlite3.Error) as e: last = e
         assert time.monotonic() < end, f"not in time: {what} ({last!r})"; time.sleep(.05)
-def begin(d, r, title="Kommunestyret"):
-    s = Station(d); s.c.ask("server", url=r.url(), key=r.chamber); s.c.until("connected", lambda x: x["server"]["connected"])
+def begin(d, r, title="Kommunestyret", profile=PROFILE):
+    s = Station(d, profile); s.c.ask("server", url=r.url(), key=r.chamber); s.c.until("connected", lambda x: x["server"]["connected"])
     s.c.ask("new", title=title, agenda=["Budsjett"]); s.c.at("idle"); return s, "svaledal-" + s.c.state["meeting"]["id"]
 def ours(d): m = sorted(os.listdir(f"{d}/meetings"))[-1]; return [json.loads(l) for l in open(f"{d}/meetings/{m}/transcript.jsonl")]
 def theirs(r, id): return [dict(zip(("start_ms", "end_ms", "speaker", "text"), x)) for x in r.rows(f"SELECT start_ms,end_ms,speaker,text FROM lines WHERE meeting='{id}' ORDER BY i")]
@@ -109,7 +109,7 @@ def run(f):
         try: return True, f.__name__, f(d)
         except Exception as e:
             err = lambda p: open(p).read()[-400:] if os.path.exists(p) else ""
-            where = [x.lineno for x in traceback.extract_tb(e.__traceback__) if x.filename == __file__]; return False, f.__name__, f"line {where[1:]}: {e!r} chamber: {err(d + '/err')} server: {err(d + '/server/err')}"
+            where = [x.lineno for x in traceback.extract_tb(e.__traceback__) if "/tests/" in x.filename]; return False, f.__name__, f"line {where[1:]}: {e!r} chamber: {err(d + '/err')} server: {err(d + '/server/err')}"
         finally:
             for p in LEFT:
                 if any(str(a).startswith(d) for a in p.args) and p.poll() is None: p.kill()

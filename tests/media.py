@@ -11,12 +11,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("SVALE_MEDIA", f"{ROOT}/target/quick/svale-media")
 
 class Media:
-    def __init__(self, folder, **more):
+    def __init__(self, folder, source="test", **more):
         self.p = subprocess.Popen([BIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(f"{folder}/err", "w+"), text=True)
         LEFT.append(self.p); self.log, self.new = [], queue.Queue()
         threading.Thread(target=self.read, daemon=True).start()
         self.n = 0
-        self.say(do="open", cameras=[{"id": "a", "source": "test"}], sound="test", recordings=folder, meeting="Møte 1/26", **more)
+        self.say(do="open", cameras=[{"id": "a", "source": source}], sound="test", recordings=folder, meeting="Møte 1/26", **more)
         self.wait("ready", 20)
     def read(self):
         for line in self.p.stdout:
@@ -122,6 +122,15 @@ def orphan(d):
     for l in k.stdout:
         if '"sound"' in l: break
     time.sleep(.1); k.stdout.close(); k.stdin.close(); t = time.monotonic(); k.wait(12); assert os.listdir(f"{d}/two"); return f"ended after {took:.1f}s and {time.monotonic() - t:.1f}s"
+def camera(d):
+    """What network cameras send, H.264 and H.265, is seen as it is: green, not black."""
+    did = []
+    for codec in ("libx264", "libx265"):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=green:size=1920x1080:rate=25", "-f", "lavfi", "-i", "sine", "-t", "12", "-pix_fmt", "yuv420p", "-c:v", codec, "-preset", "ultrafast", "-g", "25", "-c:a", "aac", f"{d}/{codec}.mp4"], check=True, stderr=subprocess.DEVNULL)
+        os.mkdir(f"{d}/{codec}"); m = Media(f"{d}/{codec}", source=f"file://{d}/{codec}.mp4"); m.wait("camera", up=True); m.mode("live"); time.sleep(3); m.quit()
+        f = m.of("file_begun")[0]["path"]; rgb = subprocess.run(["ffmpeg", "-v", "error", "-ss", "1", "-i", f, "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+        assert rgb[1] > 90 and rgb[0] < 40 and rgb[2] < 40, (codec, list(rgb)); did.append(codec[3:])
+    return " and ".join(did)
 def run(f):
     with tempfile.TemporaryDirectory() as d:
         try: return f.__name__, True, f(d)
@@ -129,7 +138,7 @@ def run(f):
             import traceback; where = traceback.extract_tb(e.__traceback__)[1].lineno
             return f.__name__, False, f"line {where}: {type(e).__name__}: {e}\n" + open(f"{d}/err").read()[-700:]
 if __name__ == "__main__":
-    wanted = [f for f in (meeting, killed, stream, stranger, orphan) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (meeting, killed, stream, stranger, orphan, camera) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
     for x in LEFT:
         if x.poll() is None: x.kill()

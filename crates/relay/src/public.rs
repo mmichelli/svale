@@ -1,7 +1,7 @@
 //! What anybody may fetch.  Everything here can be kept by a cache in front:
 //! pieces of picture for good, the rest for a second.
-use crate::{chamber::Refuse, db::now as clock, Shared};
-use axum::{body::Bytes, extract::{Path, Query, State}, http::{header, HeaderMap, StatusCode}, response::{IntoResponse, Response}, Json};
+use crate::{archive::{self, in_video, is_cut}, chamber::Refuse, db::now as clock, Shared};
+use axum::{body::Bytes, extract::{Path, Query, Request, State}, http::{header, HeaderMap, StatusCode}, response::{IntoResponse, Response}, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, time::{Duration, Instant}};
@@ -69,4 +69,55 @@ fn standing(app: &Shared, id: &str) -> Result<Value, Refuse> {
     let sent = app.live.lock().unwrap().get(id).is_some_and(|s| !s.live.empty());
     let watching = app.viewers.lock().unwrap().get_mut(id).map_or(0, Watching::count);
     Ok(json!({"title": m.title, "state": m.state, "began": m.began, "agenda": m.agenda, "lines": lines, "saying": saying, "sent": sent, "watching": watching}))
+}
+
+// ---- the archive ----
+
+/// A meeting as the public has it: every time is the video's.
+fn told(m: &crate::db::Row) -> Value {
+    let there = |t: u64| in_video(&m.spans, t).filter(|_| m.video().is_some());
+    json!({"id": m.id, "title": m.title, "began": m.began, "state": m.state,
+        "video": m.video().map(|n| format!("/video/{}/{n}.mp4", m.id)), "captions": m.video().map(|n| format!("/video/{}/{n}.vtt", m.id)), "captions_checked": m.captions_ok_at.is_some(),
+        "agenda": m.agenda.iter().enumerate().map(|(n, i)| json!({"n": n + 1, "title": i.title, "at_ms": i.at_ms.filter(|t| !is_cut(&m.cuts, *t, *t + 1)).and_then(there)})).collect::<Vec<_>>()})
+}
+/// The lines the public may read, at the video's times.
+fn readable(app: &Shared, m: &crate::db::Row) -> Result<Vec<svale_core::captions::Segment>, Refuse> {
+    Ok(app.db.lines(&m.id, 0)?.into_iter().filter(|l| !l.speaker.is_empty() || !l.text.starts_with('[')).filter(|l| !is_cut(&m.cuts, l.start_ms, l.end_ms)).filter_map(|mut l| {
+        let (from, long) = (in_video(&m.spans, l.start_ms)?, l.end_ms - l.start_ms);
+        (l.start_ms, l.end_ms) = (from, from + long);
+        Some(l)
+    }).collect())
+}
+fn seen(app: &Shared, id: &str) -> Result<crate::db::Row, Refuse> { app.db.meeting(id)?.filter(|m| !m.withdrawn).ok_or_else(gone) }
+
+pub async fn meetings(State(app): State<Shared>, Path(slug): Path<String>) -> Result<Response, Refuse> {
+    let p = app.db.place(&slug)?.ok_or_else(gone)?;
+    let all: Vec<Value> = app.db.meetings(Some(p.id))?.iter().filter(|m| !m.withdrawn).map(told).collect();
+    Ok(kept(Json(json!({"municipality": p.name, "meetings": all})), "public, max-age=5", "application/json"))
+}
+pub async fn meeting(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response, Refuse> {
+    let m = seen(&app, &id)?;
+    let mut v = told(&m);
+    // Without a video there is nothing yet to check the words against.
+    v["lines"] = if m.video().is_some() { json!(readable(&app, &m)?) } else { json!([]) };
+    Ok(kept(Json(v), "public, max-age=5", "application/json"))
+}
+#[derive(Deserialize)]
+pub struct Words { q: String }
+pub async fn search(State(app): State<Shared>, Path(slug): Path<String>, Query(w): Query<Words>) -> Result<Response, Refuse> {
+    let p = app.db.place(&slug)?.ok_or_else(gone)?;
+    let hits: Vec<Value> = app.db.search(p.id, &w.q.chars().take(200).collect::<String>())?.into_iter().filter(|(m, _)| m.video().is_some())
+        .filter_map(|(m, l)| Some(json!({"meeting": m.id, "title": m.title, "began": m.began, "at_ms": in_video(&m.spans, l.start_ms)?, "speaker": l.speaker, "text": l.text}))).collect();
+    Ok(kept(Json(json!({"hits": hits})), "public, max-age=5", "application/json"))
+}
+/// `3.mp4` or `3.vtt`: only the one that is right now.  A cache keeps them an
+/// hour at most, which is how long something taken out can linger there.
+pub async fn video(State(app): State<Shared>, Path((id, file)): Path<(String, String)>, r: Request) -> Result<Response, Refuse> {
+    let m = seen(&app, &id)?;
+    let no = m.video().ok_or_else(gone)?;
+    if file == format!("{no}.vtt") { return Ok(kept(svale_core::captions::vtt(&readable(&app, &m)?), "public, max-age=60", "text/vtt; charset=utf-8")) }
+    if file != format!("{no}.mp4") { return Err(gone()) }
+    let path = archive::video(&app.data.join("meetings").join(&m.id), no);
+    let sent = tower_http::services::ServeFile::new_with_mime(path, &"video/mp4".parse::<mime::Mime>().expect("a kind")).try_call(r).await?;
+    Ok(([(header::CACHE_CONTROL, "public, max-age=3600"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], sent).into_response())
 }

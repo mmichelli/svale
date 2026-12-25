@@ -355,7 +355,10 @@ fn leave(code: i32) -> ! { signal_hook::low_level::exit(code) }
 fn main() {
     // `--check` says what is missing, a line each, and nothing when all is there.
     if std::env::args().any(|a| a == "--check") {
-        let all = gst::init().map_or_else(|e| vec![e.to_string()], |_| { let mut m = missing(); m.extend(encoder(3000).err().map(|e| e.to_string())); m });
+        let all = gst::init().map_or_else(|e| vec![e.to_string()], |_| { let mut m = missing();
+            // Needed for cameras on the network, and only there.
+            for d in ["avdec_h264", "avdec_h265", "rtspsrc"] { if gst::ElementFactory::find(d).is_none() { m.push(format!("{d}, for network cameras")) } }
+            m.extend(encoder(3000).err().map(|e| e.to_string())); m });
         for m in &all { println!("{m}") }
         std::process::exit(i32::from(!all.is_empty()));
     }
