@@ -110,6 +110,11 @@ impl Db {
         let r = s.query_map([place], row)?.collect(); r
     }
 
+    /// The last one, once it is over.
+    pub fn last_held(&self, place: i64) -> R<Option<Row>> {
+        self.lock().query_row(&format!("SELECT {ROW} FROM meetings WHERE place=? ORDER BY began DESC LIMIT 1"), [place], row).optional().map(|m| m.filter(|m| m.state == "ended"))
+    }
+
     /// A meeting that was dropped before it began: nothing was sent or recorded, so nobody is told that it ended.
     pub fn dropped(&self, p: &Place, m: &Meeting) -> R<bool> {
         if m.state != Some(State::Ended) || !m.files.is_empty() || m.open || m.lines > 0 { return Ok(false) }

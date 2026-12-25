@@ -43,6 +43,8 @@ struct Relay {
     told: Option<svale_core::link::Meeting>, said: String,
     /// A recording is on its way; and when the last try failed.
     sending: bool, failed: Option<Fall>,
+    /// What the server has made of the last meeting.
+    after: Option<svale_core::link::After>,
 }
 
 pub struct Station {
@@ -524,6 +526,7 @@ impl Station {
                 if !same && self.is_now(&meeting) { self.relay.stream = Some((meeting, to.clone())); self.stream_to(Some(to)) }
             }
             Heard::Said(FromServer::Viewers { count }) => self.relay.viewers = count,
+            Heard::Said(FromServer::After(a)) => self.relay.after = Some(a),
             Heard::Said(FromServer::Plans { plans }) => {
                 if let Err(e) = self.store.keep_plans(&plans) { eprintln!("svale-service: the timetable can't be kept: {e}") }
                 self.plans = plans;
@@ -678,7 +681,7 @@ impl Station {
         let m = self.meeting.as_ref();
         json!({
             "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item, "words": m.words, "practice": m.practice,
-                "files": m.recordings.len(), "to_send": m.to_send().count(), "since": m.since, "delivered": m.delivered, "folder": self.store.folder(&m.id), "ready": self.ready(), "plan": m.plan, "at": m.at})),
+                "files": m.recordings.len(), "to_send": m.to_send().count(), "since": m.since, "delivered": m.delivered, "folder": self.store.folder(&m.id), "ready": self.ready(), "plan": m.plan, "at": m.at, "after": self.relay.after.as_ref().filter(|a| a.meeting == m.id)})),
             "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
             "quiet": self.quiet, "plans": self.coming(),
             "municipality": self.profile.as_ref().map(|p| &p.name), "problems": self.problems, "profile_folder": self.profile_dir,

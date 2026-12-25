@@ -19,9 +19,11 @@ fn mine(app: &Shared, h: &HeaderMap, id: &str, what: &str) -> Result<(Place, Row
 fn no(why: &str) -> Refuse { Refuse(StatusCode::CONFLICT, why.into()) }
 fn bad(why: &str) -> Refuse { Refuse(StatusCode::BAD_REQUEST, why.into()) }
 
+/// How many days there are left to check the captions of a meeting that is over.
+pub fn days_left(m: &Row) -> Option<i64> { m.ended_at.filter(|_| m.captions_ok_at.is_none() && !m.withdrawn).map(|e| ((e + CAPTIONS_MS) as i64 - now() as i64).div_euclid(24 * 3600 * 1000) + 1) }
 fn about(m: &Row) -> Value {
     // Rounded up: on the last day there is one day left, not none.
-    let left = m.ended_at.filter(|_| m.captions_ok_at.is_none() && !m.withdrawn).map(|e| ((e + CAPTIONS_MS) as i64 - now() as i64).div_euclid(24 * 3600 * 1000) + 1);
+    let left = days_left(m);
     json!({"id": m.id, "title": m.title, "began": m.began, "state": m.state, "agenda": m.agenda, "item": m.item, "video": m.video().is_some(), "making_video": m.state == "ended" && !m.withdrawn && m.video().is_none(),
         "waiting_for_recordings": m.open || m.files.is_empty(), "captions_approved_at": m.captions_ok_at, "days_left_for_captions": left, "withdrawn": m.withdrawn, "cuts": m.cuts})
 }

@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{io::{Read, Seek, SeekFrom, Write}, sync::{atomic::{AtomicU64, Ordering}, Arc}, time::Duration};
-use svale_core::{link::{FromChamber, FromServer}, meeting::State as S};
+use svale_core::{link::{After, FromChamber, FromServer}, meeting::State as S};
 
 /// The most of a file sent at a time.
 pub const CHUNK: usize = 8 << 20;
@@ -43,7 +43,7 @@ async fn talk(app: Shared, place: Place, ws: WebSocket) {
     app.chambers.lock().unwrap().insert(place.id, OnLine { tx: tx.clone(), no });
     let mut beat = tokio::time::interval(Duration::from_secs(10));
     let mut heard = tokio::time::Instant::now();
-    let mut planned = None;
+    let (mut planned, mut last) = (None, None);
     loop {
         tokio::select! {
             m = rx.recv() => { let Some(m) = m else { break }; if out.send(Message::text(serde_json::to_string(&m).unwrap_or_default())).await.is_err() { break } }
@@ -53,6 +53,10 @@ async fn talk(app: Shared, place: Place, ws: WebSocket) {
                 // Looked up each time, and told when it is another: nothing that changes it has to think of the chamber.
                 match crate::timetable::next(&app, &place) {
                     Ok(plans) => if planned.as_ref() != Some(&plans) && tx.try_send(FromServer::Plans { plans: plans.clone() }).is_ok() { planned = Some(plans) },
+                    Err(e) => eprintln!("svale-relay: {}: {e}", place.slug),
+                }
+                match after(&app, &place) {
+                    Ok(now) => if last != now && now.clone().is_none_or(|a| tx.try_send(FromServer::After(a)).is_ok()) { last = now },
                     Err(e) => eprintln!("svale-relay: {}: {e}", place.slug),
                 }
                 if out.send(Message::Ping(Bytes::new())).await.is_err() { break }
@@ -70,6 +74,12 @@ async fn talk(app: Shared, place: Place, ws: WebSocket) {
     }
     let mut c = app.chambers.lock().unwrap();
     if c.get(&place.id).is_some_and(|c| c.no == no) { c.remove(&place.id); }
+}
+
+/// What has become of the chamber's last meeting.
+fn after(app: &Shared, place: &Place) -> rusqlite::Result<Option<After>> {
+    Ok(app.db.last_held(place.id)?.map(|m| After { meeting: m.id.strip_prefix(&format!("{}-", place.slug)).unwrap_or(&m.id).into(), made: m.video().is_some(), out: m.shown().is_some(),
+        checked: m.captions_ok_at.is_some(), days: crate::clerk::days_left(&m), withdrawn: m.withdrawn, id: m.id }))
 }
 
 fn said(app: &Shared, place: &Place, tx: &tokio::sync::mpsc::Sender<FromServer>, m: FromChamber) -> rusqlite::Result<()> {

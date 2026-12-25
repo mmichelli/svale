@@ -10,7 +10,7 @@ use svale_core::words::{fill, t};
 /// What stands in the form: a name, the agenda and the words.
 type Form = (String, Vec<String>, Vec<String>);
 
-pub struct Page { pub root: gtk::Box, ui: Rc<Ui>, plans: gtk::Box, planned: RefCell<Vec<Value>>, chosen: Cell<Option<i64>>, offered: Cell<Option<i64>>, filled: RefCell<Form>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, agenda: gtk::TextView, words: gtk::TextView, known: Cell<bool>, connected: Cell<bool>, idle: Cell<bool>, both: gtk::Box, side: gtk::Box, go: commands::Button, setup: commands::Button }
+pub struct Page { pub root: gtk::Box, ui: Rc<Ui>, plans: gtk::Box, planned: RefCell<Vec<Value>>, chosen: Cell<Option<i64>>, offered: Cell<Option<i64>>, filled: RefCell<Form>, before: gtk::Box, before_key: RefCell<String>, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, agenda: gtk::TextView, words: gtk::TextView, known: Cell<bool>, connected: Cell<bool>, idle: Cell<bool>, both: gtk::Box, side: gtk::Box, go: commands::Button, setup: commands::Button }
 
 pub fn items(view: &gtk::TextView) -> Vec<String> {
     let b = view.buffer();
@@ -25,7 +25,7 @@ impl Page {
     pub fn new(ui: &Rc<Ui>) -> Rc<Page> {
         let title = gtk::Entry::builder().text(t("Council")).css_classes(["title-entry"]).activates_default(true).build();
         let (scroll, agenda) = editor(260);
-        let before = label("");
+        let before = column(10); before.set_margin_bottom(14);
         let form = column(8);
         let named = label(&t("Name")); named.set_mnemonic_widget(Some(&title));
         let listed = label(&t("Agenda, one item on each line")); listed.set_mnemonic_widget(Some(&agenda)); listed.set_margin_top(10);
@@ -36,7 +36,7 @@ impl Page {
         let plans = column(6); plans.set_margin_bottom(8);
         let heading = label(&t("Next meeting")); heading.add_css_class("title-1");
         let calm = label(&t("Nothing is sent until you start the broadcast.")); calm.add_css_class("dim-label");
-        for w in [heading.upcast_ref::<gtk::Widget>(), plans.upcast_ref(), named.upcast_ref(), title.upcast_ref(), listed.upcast_ref(), scroll.upcast_ref(), more.upcast_ref(), calm.upcast_ref(), before.upcast_ref()] { form.append(w) }
+        for w in [heading.upcast_ref::<gtk::Widget>(), plans.upcast_ref(), named.upcast_ref(), title.upcast_ref(), listed.upcast_ref(), scroll.upcast_ref(), more.upcast_ref(), calm.upcast_ref()] { form.append(w) }
         form.set_hexpand(true);
 
         let (checks, verdict) = (column(10), label(""));
@@ -44,8 +44,8 @@ impl Page {
         let again = commands::button(ui, "check", &t("Check again"), &["pill"]).button;
         again.set_halign(gtk::Align::Start);
         let side = column(12);
-        for w in [verdict.upcast_ref::<gtk::Widget>(), checks.upcast_ref(), again.upcast_ref()] { side.append(w) }
-        side.set_size_request(380, -1);
+        for w in [before.upcast_ref::<gtk::Widget>(), verdict.upcast_ref(), checks.upcast_ref(), again.upcast_ref()] { side.append(w) }
+        side.set_size_request(380, -1); side.set_hexpand(false);
         let both = row(40);
         both.append(&form); both.append(&side);
         let clamp = adw::Clamp::builder().maximum_size(1100).child(&both).margin_top(28).margin_bottom(28).margin_start(24).margin_end(24).build();
@@ -59,7 +59,7 @@ impl Page {
         for b in [&all.button, &setup.button, &practise, &go.button] { bar.append(b) }
         let root = column(0); root.append(&page); root.append(&bar);
 
-        let me = Rc::new(Page { root, ui: ui.clone(), plans, planned: RefCell::default(), chosen: Cell::new(None), offered: Cell::new(None), filled: RefCell::new((title.text().into(), vec![], vec![])), before, checks, verdict, asked: Cell::new(false), title: title.clone(), agenda: agenda.clone(), words: words.clone(), known: Cell::new(false), connected: Cell::new(false), idle: Cell::new(false), both, side, go, setup });
+        let me = Rc::new(Page { root, ui: ui.clone(), before_key: RefCell::default(), plans, planned: RefCell::default(), chosen: Cell::new(None), offered: Cell::new(None), filled: RefCell::new((title.text().into(), vec![], vec![])), before, checks, verdict, asked: Cell::new(false), title: title.clone(), agenda: agenda.clone(), words: words.clone(), known: Cell::new(false), connected: Cell::new(false), idle: Cell::new(false), both, side, go, setup });
         // GTK does not go from an entry back into a list.
         let back = gtk::EventControllerKey::new();
         back.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -102,7 +102,8 @@ impl Page {
         self.offer(s["plans"].as_array().map_or(&[], Vec::as_slice));
         self.setup.call(&t(if known { "Room and server" } else { "Set up the room" }));
         self.setup.mark("suggested-action", !known); self.setup.mark("flat", known); self.go.mark("suggested-action", known);
-        self.before.set_label(&last(s));
+        let key = json!([s["meeting"]["id"], s["meeting"]["wanted"], s["meeting"]["files"], s["meeting"]["to_send"], s["meeting"]["delivered"], s["meeting"]["after"], s["server"]["connected"], s["server"]["url"]]).to_string();
+        if *self.before_key.borrow() != key { last(&self.ui, &self.before, s); self.before_key.replace(key); }
     }
 
     fn form(&self) -> Form { (self.title.text().trim().into(), items(&self.agenda), items(&self.words)) }
@@ -215,15 +216,51 @@ fn strings(v: &Value) -> Vec<String> { v.as_array().into_iter().flatten().filter
 fn planned(p: &Value) -> Form { (p["title"].as_str().unwrap_or_default().into(), strings(&p["agenda"]), strings(&p["words"])) }
 fn today(p: &Value) -> bool { crate::days_to(p["at"].as_i64().unwrap_or(0)) == Some(0) }
 
-/// What became of the meeting before, and never more than is known.
-fn last(s: &Value) -> String {
-    let m = &s["meeting"];
+/// How far the last meeting has come, and what is left to do.  Never more is said than is known.
+fn last(ui: &Rc<Ui>, into: &gtk::Box, s: &Value) {
+    empty(into);
+    let (m, server) = (&s["meeting"], &s["server"]);
+    if m["wanted"] != "ended" || m["files"].as_u64().unwrap_or(0) == 0 { return }
+    let heading = label(&fill("Last meeting: {}", &[&m["title"].as_str().unwrap_or_default()])); heading.add_css_class("title-3");
+    into.append(&heading);
+    let step = |done: bool, what: String, more: &str, does: Option<(&str, String)>| {
+        let r = line(true, !done, &what, more);
+        if let Some((name, to)) = does {
+            let b = gtk::Button::builder().label(t(name)).valign(gtk::Align::Start).build();
+            let u = ui.clone();
+            b.connect_clicked(move |_| open(&u, &to));
+            r.append(&b);
+        }
+        into.append(&r);
+    };
+    let folder = m["folder"].as_str().unwrap_or_default();
+    step(true, t("Recorded on this computer"), "", Some(("Open the folder", folder.into())));
+    let Some(url) = server["url"].as_str() else { return };
     let left = m["to_send"].as_u64().unwrap_or(0);
-    if m["files"].as_u64().unwrap_or(0) == 0 { String::new() }
-    else if m["delivered"] == true { t("The last meeting is safe on the server.") }
-    else if !s["server"]["url"].is_string() { fill("The last meeting is recorded on this computer, in {}", &[&m["folder"].as_str().unwrap_or_default()]) }
-    else if left > 0 { fill("{} recordings are on their way to the server.", &[&left]) }
-    else { t("The last meeting is on its way to the server.") }
+    let away = if server["connected"] == true { String::new() } else { t("The server does not answer now. The rest is sent by itself when it does.") };
+    if m["delivered"] != true { return step(false, if left > 0 { fill("{} recordings on their way to the server", &[&left]) } else { t("On its way to the server") }, &away, None) }
+    step(true, t("Safe on the server"), "", None);
+    let a = &m["after"];
+    if !a.is_object() { return }
+    let id = a["id"].as_str().unwrap_or_default();
+    if a["withdrawn"] == true { return step(true, t("Withdrawn: the public does not have it"), "", None) }
+    if a["out"] == true { step(true, t("The public has the video"), "", Some(("See the page", format!("{url}/m/{id}")))) }
+    else if a["made"] == true { step(true, t("The video is made, and is not shown to the public"), "", None) }
+    else { step(false, t("The server is making the video"), "", None) }
+    if a["checked"] == true { step(true, t("The captions are checked"), "", None) }
+    else {
+        let days = a["days"].as_i64().map_or(String::new(), |d| match d { d if d < 1 => t("They should have been checked by now."), 1 => t("Today is the last day to do it."), d => fill("{} days are left to do it.", &[&d]) });
+        step(false, t("The captions are to be checked"), &days, Some(("Check the captions", format!("{url}/rett?m={id}"))))
+    }
+}
+/// A folder, or a page in the browser.
+fn open(ui: &Rc<Ui>, to: &str) {
+    let u = ui.clone();
+    let name = to.to_string();
+    let opened = move |r: Result<(), glib::Error>| if r.is_err() { u.say(&fill("This can't be opened from here: {}", &[&name])) };
+    let nothing = gtk::gio::Cancellable::NONE;
+    if to.starts_with("http") { gtk::UriLauncher::new(to).launch(Some(&ui.win), nothing, opened) }
+    else { gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(to))).launch(Some(&ui.win), nothing, opened) }
 }
 
 /// Things that have been looked at, each with what to do or to know about it.
@@ -240,7 +277,7 @@ fn line(ok: bool, note: bool, what: &str, more: &str) -> gtk::Box {
     let (icon, class, says) = match (ok, note) { (true, true) => ("dialog-information-symbolic", "accent", "Good to know"), (true, false) => ("object-select-symbolic", "success", "In order"), _ => ("dialog-warning-symbolic", "error", "To put right") };
     let icon = gtk::Image::builder().icon_name(icon).valign(gtk::Align::Start).margin_top(3).css_classes([class]).build();
     icon.update_property(&[gtk::accessible::Property::Label(&t(says))]);
-    let words = column(2);
+    let words = column(2); words.set_hexpand(true);
     let what = label(what);
     if !ok { what.add_css_class("heading") }
     words.append(&what);

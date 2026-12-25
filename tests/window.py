@@ -64,6 +64,15 @@ def during(out, d, s, screen):
     sock = next(f for f in os.listdir(screen.run) if f.startswith("sway-ipc"))
     for n, size in ((6, "960x800"), (7, "640x800"), (8, "640x600"), (9, "1920x1080")): subprocess.run(["swaymsg", "-s", f"{screen.run}/{sock}", f"output HEADLESS-1 resolution {size}"], env=screen.env, check=True, stdout=subprocess.DEVNULL); time.sleep(1.5); screen.shot(f"{out}/d{n}.png")
     c.go("ended"); return [w]
+def afterwards(out, d, s, screen):
+    """After the meeting: every step as it really is, with the server away in the middle of it."""
+    from server import Relay
+    r = Relay(d); c = s.c; c.ask("server", url=r.url(), key=r.chamber); c.until("connected", lambda x: x["server"]["connected"]); w = window(d, screen); time.sleep(4); m = lambda: c.state["meeting"]
+    c.ask("new", title="Formannskapet", agenda=AGENDA[:2]); c.at("idle"); c.go("active"); c.until("the public has it", lambda x: x["server"]["up"], 25); c.until("lines", lambda x: x["line_count"] > 1, 40); r.p.kill(); r.p.wait(); c.until("away", lambda x: not x["server"]["connected"]); c.go("ended"); time.sleep(2)
+    screen.shot(f"{out}/a1.png"); assert not m()["delivered"] and m()["to_send"] and not m()["after"]
+    r.start(); c.until("sent", lambda x: x["meeting"]["delivered"], 60); c.until("the video is out", lambda x: x["meeting"]["after"]["out"], 60); a = m()["after"]; assert a["made"] and not a["checked"] and a["days"] == 14, a; time.sleep(1); screen.shot(f"{out}/a2.png")
+    assert r.post(f"/v1/meetings/{a['id']}/captions/approve", {})[0] == 200; c.until("checked", lambda x: x["meeting"]["after"]["checked"], 20); assert r.post(f"/v1/meetings/{a['id']}/withdraw", {})[0] == 200; time.sleep(1); screen.shot(f"{out}/a3.png")
+    c.until("withdrawn", lambda x: x["meeting"]["after"]["withdrawn"] and not x["meeting"]["after"]["out"], 20); time.sleep(1); screen.shot(f"{out}/a4.png"); return [w]
 def plans(out, d, s, screen):
     """Today's meeting is in the form by itself; what the clerk has written is not written over."""
     import server; from server import Relay
@@ -97,7 +106,7 @@ def run(out, f, profile):
         screen.close(); s.p.terminate(); s.p.wait()
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True); bad = 0
-    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE), (closed, PROFILE), (plans, PROFILE), (during, PROFILE)):
+    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE), (closed, PROFILE), (plans, PROFILE), (during, PROFILE), (afterwards, PROFILE)):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             try: run(sys.argv[1], f, p)
             except Exception as e: bad = 1; print("FAILED", f.__name__, "-", repr(e)[:900])

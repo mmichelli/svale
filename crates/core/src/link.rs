@@ -31,6 +31,19 @@ pub struct Meeting {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Plan { pub id: i64, pub title: String, pub at: u64, #[serde(default)] pub room: String, #[serde(default)] pub agenda: Vec<String>, #[serde(default)] pub words: Vec<String> }
 
+/// What has become of the last meeting since it ended.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct After {
+    pub meeting: String,
+    /// Its name in the server's addresses.
+    pub id: String,
+    /// Whether the video is made, and whether the public has it.
+    pub made: bool, pub out: bool,
+    /// Whether somebody has approved the captions, and how many days are left to do it.
+    pub checked: bool, #[serde(default)] pub days: Option<i64>,
+    #[serde(default)] pub withdrawn: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum FromChamber {
@@ -52,6 +65,7 @@ pub enum FromServer {
     Viewers { count: usize },
     /// The next meetings in the timetable, all of them each time.
     Plans { plans: Vec<Plan> },
+    After(After),
     /// Something an outside system asks of the chamber: a command as a window
     /// gives it.  It never counts as the clerk's.
     Ask { id: u64, what: serde_json::Value },
