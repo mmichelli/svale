@@ -110,8 +110,8 @@ async function step() {
   try {
     m ??= {}; const n = await get(`/live/${id}/now.json`); away = false; Object.assign(m, { now: n });
     if (n.state === "ended") {
-      const r = await get(`/api/meeting/${id}`); Object.assign(m, r); if (r.video) { showRecorded(); return; }
-      stop(); $("#live").hidden = $("#badge").hidden = true; stand(r.archive ? "soon" : "over"); over = !r.archive; return;
+      const r = await get(`/api/meeting/${id}`); Object.assign(m, r); $("#live").hidden = $("#badge").hidden = true; if (r.video) { showRecorded(); return; }
+      stop(); stand(r.archive ? "soon" : "over"); over = !r.archive; return;
     }
     if (n.state === "active" && n.sent) unstick(); else stood = { at: -1, since: Date.now() };
     $("#live").hidden = n.state !== "active"; $("#badge").hidden = n.state !== "active";
