@@ -473,7 +473,7 @@ impl Station {
         let named = self.director.speaking().and_then(|m| self.name_of(m));
         let svg = named.filter(|_| self.rules.want() == State::Active).map_or(String::new(), |(name, title)| {
             let own = p.lower_third.as_ref().and_then(|f| std::fs::read_to_string(self.profile_dir.join(f)).ok());
-            let plain = self.colour.as_ref().map_or(PLAIN_BANNER.into(), |c| PLAIN_BANNER.replace("#1B2F5B", c).replace("#D0E2F2", "#FFFFFF"));
+            let plain = self.colour.as_ref().map_or(PLAIN_BANNER.into(), |c| PLAIN_BANNER.replace("#1F4DA1", c).replace("#E1EBF4", "#FFFFFF"));
             profile::lower_third(own.as_deref().unwrap_or(&plain), &name, &title)
         });
         m.tell(&media::Do::Banner { svg });

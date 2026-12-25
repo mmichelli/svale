@@ -19,7 +19,7 @@ use std::{collections::HashMap, io::{BufRead, Write}, sync::{atomic::{AtomicBool
 use svale_core::{media::{encode, Do, Event, Server, Setup}, meeting::Mode};
 
 fn slate(words: &str, colour: Option<&str>) -> String {
-    let back = colour.unwrap_or("#1B2F5B");
+    let back = colour.unwrap_or("#1F4DA1");
     format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="{back}"/><text x="640" y="380" font-family="sans-serif" font-size="64" fill="#ffffff" text-anchor="middle">{words}</text></svg>"##)
 }
 const EMPTY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"/>"#;
