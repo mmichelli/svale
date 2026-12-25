@@ -148,7 +148,7 @@ h3 { margin: 0; font-size: 1.25rem; line-height: 1.25; }
 .meetings > li:has(> div) { grid-template-columns: 13rem 1fr; }
 .meetings > li > div { display: grid; gap: .3rem; justify-items: start; }
 .meetings time::first-letter { text-transform: uppercase; }
-.meetings [aria-current=true] { background: var(--sky); box-shadow: 0 0 0 1rem var(--sky); border-radius: .1rem; border-top-color: transparent; }
+.meetings [aria-current=true] { background: var(--sky); margin: 1rem -1rem; padding-inline: 1rem; border-radius: .4rem; border-top-color: transparent; }
 .meetings [aria-current=true] :is(p, time) { color: var(--ink); }
 .meetings [aria-current=true] .do.quiet { background: var(--belly); }
 .off h3 { text-decoration: line-through; }
