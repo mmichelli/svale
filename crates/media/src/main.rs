@@ -108,11 +108,33 @@ fn encoder(kbit: u32) -> Result<(String, gst::Element)> {
             ("bframes", "0".into()), ("b-frames", "0".into()), ("zerolatency", "true".into()), ("tune", "zerolatency".into()), ("speed-preset", "veryfast".into()), ("realtime", "true".into()), ("allow-frame-reordering", "false".into())] {
             if e.find_property(k).is_some() && !(k == "tune" && name != "x264enc") { e.set_property_from_str(k, &v) }
         }
-        let opens = e.set_state(gst::State::Ready).is_ok();
-        let _ = e.set_state(gst::State::Null);
-        if opens { return Ok((name.into(), e)) }
+        if works(&e) { return Ok((name.into(), e)) }
     }
     bail!("No video encoder works on this computer. Install GStreamer's x264 plugin.")
+}
+
+/// Whether an encoder really encodes.  A graphics card that is busy lets
+/// itself be opened and refuses the first picture.
+fn works(encoder: &gst::Element) -> bool {
+    let pipe = gst::Pipeline::new();
+    let make = gst::ElementFactory::make;
+    let (Ok(from), Ok(convert), Ok(to)) = (make("appsrc").property("caps", "video/x-raw,format=I420,width=1280,height=720,framerate=25/1".parse::<gst::Caps>().ok()).property("format", gst::Format::Time).build(),
+        make("videoconvert").build(), make("fakesink").property("sync", false).build()) else { return false };
+    let all = [&from, &convert, encoder, &to];
+    let good = pipe.add_many(all).is_ok() && gst::Element::link_many(all).is_ok() && pipe.set_state(gst::State::Playing).is_ok() && {
+        if let Some(from) = from.downcast_ref::<gst_app::AppSrc>() {
+            for i in 0..3 {
+                let mut b = gst::Buffer::from_slice(vec![128u8; 1280 * 720 * 3 / 2]);
+                if let Some(b) = b.get_mut() { b.set_pts(gst::ClockTime::from_mseconds(40 * i)); b.set_duration(gst::ClockTime::from_mseconds(40)); }
+                let _ = from.push_buffer(b);
+            }
+            let _ = from.end_of_stream();
+        }
+        pipe.bus().and_then(|b| b.timed_pop_filtered(gst::ClockTime::from_seconds(5), &[gst::MessageType::Eos, gst::MessageType::Error])).is_some_and(|m| m.type_() == gst::MessageType::Eos)
+    };
+    let _ = pipe.set_state(gst::State::Null);
+    let _ = pipe.remove(encoder);
+    good
 }
 
 /// Hands the main pipeline one picture every 40 ms and one piece of sound
@@ -149,18 +171,22 @@ fn clock(main: &Main, gate: Shared, cameras: Arc<HashMap<String, Source>>, mixer
 }
 
 /// Keeps the stream to the server up while there is something to send.
-fn keep_stream(server: Server, base_ms: u64, pipe: gst::Pipeline, gate: Shared, say: Say, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
+fn keep_stream(to: Arc<Mutex<Option<Server>>>, base_ms: u64, pipe: gst::Pipeline, gate: Shared, say: Say, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let (mut up, mut tried) = (false, None::<Instant>);
+        let mut using = None::<Server>;
         // How many packets the server has said it has, and when that last grew.
         let (mut acked, mut grew) = (0, Instant::now());
         while !stop.load(Ordering::Relaxed) {
             thread::sleep(Duration::from_millis(200));
+            let asked = to.lock().unwrap().clone();
+            let moved = asked != using;
+            if moved { using = asked; tried = None }
             let mut g = gate.lock().unwrap();
             let now = g.stream.as_ref().map_or(0, Out::acked);
             if now > acked { grew = Instant::now() }
             acked = now;
-            if g.stream.as_ref().is_some_and(|s| s.failed().is_some()) || g.stream.is_some() && grew.elapsed() > out::SILENT {
+            if moved || g.stream.as_ref().is_some_and(|s| s.failed().is_some()) || g.stream.is_some() && grew.elapsed() > out::SILENT {
                 let gone = g.stream.take();
                 drop(g);
                 if let Some(s) = gone { s.cut() }
@@ -170,10 +196,10 @@ fn keep_stream(server: Server, base_ms: u64, pipe: gst::Pipeline, gate: Shared, 
             let there = g.stream.is_some();
             let wanted = g.mode != Mode::Shut;
             drop(g);
-            if wanted && !there && tried.is_none_or(|t| t.elapsed() > out::RETRY) {
+            if let (Some(server), true) = (&using, wanted && !there && tried.is_none_or(|t| t.elapsed() > out::RETRY)) {
                 tried = Some(Instant::now());
                 let from = pipe.current_running_time().unwrap_or_default();
-                if let Ok(s) = Out::stream(&server, from + gst::ClockTime::from_mseconds(base_ms)) {
+                if let Ok(s) = Out::stream(server, from + gst::ClockTime::from_mseconds(base_ms)) {
                     let mut g = gate.lock().unwrap();
                     if g.mode == Mode::Shut { drop(g); s.cut() } else { g.stream = Some(s); drop(g); grew = Instant::now(); acked = 0; key(&pipe, pipe.current_running_time().unwrap_or(from)) }
                 }
@@ -255,7 +281,8 @@ fn work(say: Say) -> Result<()> {
     }));
     let stop = Arc::new(AtomicBool::new(false));
     let mut threads = vec![clock(&main, gate.clone(), cameras.clone(), mixer.clone(), slates, stop.clone())];
-    if let Some(s) = setup.server.clone() { threads.push(keep_stream(s, setup.base_ms, main.pipe.clone(), gate.clone(), say.clone(), stop.clone())) }
+    let server = Arc::new(Mutex::new(setup.server.clone()));
+    threads.push(keep_stream(server.clone(), setup.base_ms, main.pipe.clone(), gate.clone(), say.clone(), stop.clone()));
     threads.push(watch(&main, &gate, &say, &stop));
     threads.push(to_disk(gate.clone(), stop.clone()));
     say.send(Event::Ready { encoder: main.encoder.clone() })?;
@@ -266,13 +293,16 @@ fn work(say: Say) -> Result<()> {
             Ok(Do::Camera { id }) => if cameras.contains_key(&id) { gate.lock().unwrap().on = id },
             Ok(Do::Banner { svg }) => if let Some(b) = main.pipe.by_name("banner") { b.set_property("data", if svg.is_empty() { EMPTY } else { &svg }) },
             Ok(Do::Gain { db }) => if let Some(v) = main.pipe.by_name("gain") { v.set_property("volume", 10f64.powf(db.clamp(-24.0, 24.0) / 20.0)) },
+            Ok(Do::Server { to }) => *server.lock().unwrap() = to,
             Ok(Do::Quit) => break,
             Ok(Do::Open(_)) => {}
             Err(e) => say.send(Event::Trouble { what: format!("A command could not be read: {e}") })?,
         }
     }
-    // Told to stop, or the station is gone: finish the recording either way.
-    change(Mode::Shut, &gate, &main, &setup, &mixer, &say)?;
+    // Told to stop, or the station is gone: finish the recording either way,
+    // and don't stand still over anything that hangs.
+    thread::spawn(|| { thread::sleep(Duration::from_secs(10)); leave(4) });
+    let _ = change(Mode::Shut, &gate, &main, &setup, &mixer, &say);
     stop.store(true, Ordering::Relaxed);
     for t in threads { let _ = t.join(); }
     let _ = main.pipe.set_state(gst::State::Null);
@@ -304,7 +334,7 @@ fn watch(main: &Main, gate: &Shared, say: &Say, stop: &Arc<AtomicBool>) -> threa
                 gst::MessageView::Error(e) => {
                     let _ = say.send(Event::Trouble { what: format!("Picture and sound start again: {}", e.error()) });
                     thread::sleep(Duration::from_millis(200));
-                    std::process::exit(3);
+                    leave(3);
                 }
                 gst::MessageView::Element(e) => {
                     let Some(s) = e.structure().filter(|s| s.name() == "level") else { continue };
@@ -317,6 +347,10 @@ fn watch(main: &Main, gate: &Shared, say: &Say, stop: &Arc<AtomicBool>) -> threa
         }
     })
 }
+
+/// End at once.  An ordinary exit runs the graphics driver's own ending while
+/// pictures are still on their way through it, and that can hang for good.
+fn leave(code: i32) -> ! { signal_hook::low_level::exit(code) }
 
 fn main() {
     // `--check` says what is missing, a line each, and nothing when all is there.
@@ -336,5 +370,5 @@ fn main() {
     // The writer ends once every thread that speaks has; do not wait for one that hangs.
     let until = Instant::now() + Duration::from_secs(2);
     while !writer.is_finished() && Instant::now() < until { thread::sleep(Duration::from_millis(10)) }
-    std::process::exit(if result.is_ok() { 0 } else { 1 });
+    leave(if result.is_ok() { 0 } else { 1 });
 }

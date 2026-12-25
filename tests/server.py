@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""A chamber, the server and the public together, with things going wrong.
+
+    source scripts/dev-env.sh; scripts/build.sh && tests/server.py [scenario ...]
+"""
+import json, os, re, signal, socket, sqlite3, ssl, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import station
+from station import BIN, LEFT, PROFILE, Guest, Station
+
+def free(kind=socket.SOCK_STREAM):
+    with socket.socket(socket.AF_INET, kind) as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+class Relay:
+    def __init__(self, d, slug="svaledal"):
+        self.d = f"{d}/server"; os.makedirs(self.d, exist_ok=True); self.port, self.media = free(), free(socket.SOCK_DGRAM)
+        out = subprocess.run([f"{BIN}/svale-relay", "add", slug, "Svaledal kommune", "--data", self.d], capture_output=True, text=True, check=True).stdout
+        self.chamber, self.admin = re.findall(r"key\s+([0-9a-f]{48})", out); self.start()
+    def start(self):
+        self.p = subprocess.Popen([f"{BIN}/svale-relay", "serve", "--data", self.d, "--listen", f"127.0.0.1:{self.port}", "--media-ports", f"{self.media}-{self.media + 2}"], stdout=subprocess.DEVNULL, stderr=open(f"{self.d}/err", "a")); LEFT.append(self.p)
+        soon("the server to answer", lambda: self.get("/healthz"))
+    def url(self): return f"http://127.0.0.1:{self.port}"
+    def get(self, path):
+        with urllib.request.urlopen(self.url() + path, timeout=15) as r: return r.read()
+    def json(self, path): return json.loads(self.get(path))
+    def post(self, path, body, key=None):
+        r = urllib.request.Request(self.url() + path, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {key or self.admin}"})
+        try:
+            with urllib.request.urlopen(r, timeout=15) as a: return a.status, json.load(a)
+        except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"{}")
+    def rows(self, q): 
+        c = sqlite3.connect(f"file:{self.d}/svale.db?mode=ro", uri=True)
+        try: return c.execute(q).fetchall()
+        finally: c.close()
+def soon(what, f, seconds=15):
+    end, last = time.monotonic() + seconds, None
+    while True:
+        try:
+            if r := f(): return r
+        except (OSError, KeyError, IndexError, TypeError, sqlite3.Error) as e: last = e
+        assert time.monotonic() < end, f"not in time: {what} ({last!r})"; time.sleep(.05)
+def begin(d, r, title="Kommunestyret"):
+    s = Station(d); s.c.ask("server", url=r.url(), key=r.chamber); s.c.until("connected", lambda x: x["server"]["connected"])
+    s.c.ask("new", title=title, agenda=["Budsjett"]); s.c.at("idle"); return s, "svaledal-" + s.c.state["meeting"]["id"]
+def ours(d): m = sorted(os.listdir(f"{d}/meetings"))[-1]; return [json.loads(l) for l in open(f"{d}/meetings/{m}/transcript.jsonl")]
+def theirs(r, id): return [dict(zip(("start_ms", "end_ms", "speaker", "text"), x)) for x in r.rows(f"SELECT start_ms,end_ms,speaker,text FROM lines WHERE meeting='{id}' ORDER BY i")]
+def all_there(d, r, id, s):
+    s.c.until("all sent", lambda x: x["to_send"] == 0, 25)
+    soon("the same lines on both sides", lambda: theirs(r, id) == ours(d))
+    for f in station.files(d): assert open(f, "rb").read() == open(f"{r.d}/meetings/{id}/{os.path.basename(f)}", "rb").read(), f
+
+def watched(d):
+    """The public watches; what is said in a closed session never reaches the server."""
+    r = Relay(d); s, id = begin(d, r); c = s.c
+    code, a = r.post(f"/v1/meetings/{id}/state", {"state": "active"}); assert code == 200 and a["waits_for_the_clerk"], a
+    c.until("offered", lambda x: x["meeting"]["offered"] and x["meeting"]["wanted"] == "idle"); c.go("active"); t0 = time.time()
+    p = f"/live/{id}/"; lists = soon("a playlist", lambda: r.get(p + "index.m3u8").decode()); first = time.time() - t0
+    soon("a line for the public", lambda: r.json(p + "now.json")["lines"]); assert r.json(p + "now.json")["state"] == "active"
+    n = int(re.findall(r"/s(\d+)\.\d+\.mp4", lists)[-1]) + 1; t = time.time(); lists = r.get(p + f"index.m3u8?_HLS_msn={n}&_HLS_part=0").decode(); assert f"/s{n}.0.mp4" in lists, lists
+    soon("two whole segments", lambda: len(re.findall(r"\n(\S+/s\d+\.mp4)", r.get(p + "index.m3u8").decode())) > 1); lists = r.get(p + "index.m3u8").decode()
+    whole = r.get(p + re.search(r'MAP:URI="([^"]+)"', lists)[1]) + b"".join(r.get(p + x) for x in re.findall(r"\n(\S+/s\d+\.mp4)", lists))
+    open(f"{d}/seen.mp4", "wb").write(whole); k = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", f"{d}/seen.mp4"], capture_output=True, text=True); assert k.stdout.split() == ["h264", "aac"] and not k.stderr, k
+    c.go("closed"); shut = c.state["meeting"]["time_ms"]; soon("closed for the public", lambda: r.json(p + "now.json")["state"] == "closed"); assert r.json(p + "now.json")["saying"] is None
+    time.sleep(1.5); a = r.get(p + "index.m3u8"); time.sleep(3); assert r.get(p + "index.m3u8") == a, "the stream went on in a closed session"
+    assert r.post(f"/v1/meetings/{id}/state", {"state": "active"})[1].get("waits_for_the_clerk") or c.state["meeting"]["wanted"] == "closed"
+    c.go("active"); back = c.state["meeting"]["time_ms"]; soon("a break", lambda: "#EXT-X-DISCONTINUITY\n" in r.get(p + "index.m3u8").decode()); time.sleep(3); c.go("ended"); all_there(d, r, id, s)
+    assert not [l for l in theirs(r, id) if l["text"] and l["speaker"] and shut + 500 < l["start_ms"] < back - 500], "words from the closed session"
+    soon("over", lambda: r.json(p + "now.json")["state"] == "ended")
+    return f"first picture after {first:.1f}s, {len(theirs(r, id))} lines"
+def server_dies(d):
+    """The server is killed on air: the meeting doesn't notice, and nothing is missing afterwards."""
+    r = Relay(d); s, id = begin(d, r); c = s.c; c.go("active"); soon("lines", lambda: theirs(r, id)); soon("a picture", lambda: r.get(f"/live/{id}/index.m3u8"))
+    r.p.kill(); r.p.wait(); c.until("away", lambda x: not x["server"]["connected"]); n = c.state["line_count"]; c.until("more lines meanwhile", lambda x: x["line_count"] > n); assert c.state["meeting"]["state"] == "active"
+    r.start(); t = time.monotonic(); soon("a picture again", lambda: r.get(f"/live/{id}/index.m3u8"), 30); back = time.monotonic() - t; time.sleep(2); c.go("ended"); all_there(d, r, id, s)
+    return f"watched again {back:.1f}s after the server was back"
+def chamber_dies(d):
+    """The meeting ends without a server, the station is killed, and all is sent when both are back."""
+    r = Relay(d); s, id = begin(d, r); c = s.c; c.go("active"); soon("lines", lambda: theirs(r, id)); r.p.kill(); r.p.wait()
+    n = c.state["line_count"]; c.until("more", lambda x: x["line_count"] > n); c.go("ended"); s.p.kill(); s.p.wait(); r.start(); s.start(); all_there(d, r, id, s)
+    m = f"{d}/meetings/{id.split('-')[1]}/meeting.json"; soon("delivered", lambda: json.load(open(m))["delivered"]); assert oct(os.stat(f"{d}/server.json").st_mode)[-3:] == "600"
+    assert r.chamber not in json.dumps(s.c.state), "the key is shown"
+    return "an ended meeting was sent afterwards"
+def strangers(d):
+    """Wrong keys, another municipality, bad names, a damaged file."""
+    r = Relay(d); s = Station(d); c = s.c; c.ask("server", ok=False, url="http://moter.example", key="x"); c.ask("server", url=r.url(), key="0" * 48); c.until("told why", lambda x: "does not know this chamber key" in x["server"]["why"])
+    Guest(d, "assistant").ask("server", ok=False, url=r.url(), key=r.chamber); c.ask("server", url=r.url(), key=r.chamber); c.until("connected", lambda x: x["server"]["connected"]); c.ask("new", title="M"); c.at("idle"); id = "svaledal-" + c.state["meeting"]["id"]; soon("known", lambda: r.json(f"/live/{id}/now.json"))
+    other = subprocess.run([f"{BIN}/svale-relay", "add", "nabo", "Nabo", "--data", r.d], capture_output=True, text=True).stdout; theirs_admin = re.findall(r"[0-9a-f]{48}", other)[1]
+    assert r.post(f"/v1/meetings/{id}/state", {"state": "active"}, theirs_admin)[0] == 404 and r.post(f"/v1/meetings/{id}/state", {"state": "active"}, r.chamber)[0] == 401
+    def put(name, body, q, key=r.chamber):
+        a = urllib.request.Request(f"{r.url()}/v1/agent/files/{id.split('-')[1]}/{name}?{q}", body, {"Authorization": f"Bearer {key}"}, method="PUT")
+        try: return urllib.request.urlopen(a, timeout=5).status
+        except urllib.error.HTTPError as e: return e.code
+    assert put("opptak.mp4", b"abc", "from=0&size=3&sha=00") == 409 and put("opptak.mp4", b"abc", "from=0&size=3&sha=00", r.admin) == 401
+    for bad in ("..%2f..%2fx.mp4", "x.sh", ".mp4", "%2e%2e.mp4"): assert put(bad, b"abc", "from=0&size=3&sha=00") == 404, bad
+    assert not r.rows("SELECT * FROM files"); return "all refused"
+def tls(d):
+    """A server whose certificate nobody vouches for is not given the key."""
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "1", "-subj", "/CN=localhost", "-keyout", f"{d}/k", "-out", f"{d}/c"], check=True, capture_output=True)
+    x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain(f"{d}/c", f"{d}/k"); l = socket.create_server(("127.0.0.1", 0)); got = []
+    def serve():
+        while True:
+            a, _ = l.accept()
+            try: got.append(x.wrap_socket(a, server_side=True).recv(4096))
+            except OSError: got.append(b"")
+    threading.Thread(target=serve, daemon=True).start(); s = Station(d); s.c.ask("server", url=f"https://localhost:{l.getsockname()[1]}", key="hemmelig")
+    s.c.until("refused", lambda v: "certificate" in v["server"]["why"].lower()); assert not any(got), got; return s.c.state["server"]["why"]
+def run(f):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        try: return True, f.__name__, f(d)
+        except Exception as e:
+            err = lambda p: open(p).read()[-400:] if os.path.exists(p) else ""
+            where = [x.lineno for x in traceback.extract_tb(e.__traceback__) if x.filename == __file__]; return False, f.__name__, f"line {where[1:]}: {e!r} chamber: {err(d + '/err')} server: {err(d + '/server/err')}"
+        finally:
+            for p in LEFT:
+                if any(str(a).startswith(d) for a in p.args) and p.poll() is None: p.kill()
+if __name__ == "__main__":
+    wanted = [f for f in (watched, server_dies, chamber_dies, strangers, tls) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
+    for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1500])
+    sys.exit(not all(x[0] for x in done))

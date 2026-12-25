@@ -25,6 +25,8 @@ pub struct App {
     pub ports: Mutex<BTreeSet<u16>>,
     /// Questions sent down to a chamber and not yet answered.
     pub asked: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<svale_core::link::FromChamber>>>,
+    /// What the public is told of each meeting, for a second at a time.
+    pub now: tokio::sync::Mutex<HashMap<String, (std::time::Instant, axum::body::Bytes)>>,
     pub viewers: Mutex<HashMap<String, public::Watching>>,
 }
 pub type Shared = Arc<App>;
@@ -67,7 +69,10 @@ async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<()
             let ports = arg("--media-ports").unwrap_or_else(|| "9001-9050".into());
             let (a, b) = ports.split_once('-').and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?))).ok_or("--media-ports is two numbers, such as 9001-9050")?;
             let packager = std::env::current_exe()?.with_file_name(format!("svale-packager{}", std::env::consts::EXE_SUFFIX));
-            let app: Shared = Arc::new(App { db, data, packager, chambers: Mutex::default(), live: Mutex::default(), saying: Mutex::default(), ports: Mutex::new((a..=b).collect()), asked: Mutex::default(), viewers: Mutex::default() });
+            let app: Shared = Arc::new(App { db, data, packager, chambers: Mutex::default(), live: Mutex::default(), saying: Mutex::default(), ports: Mutex::new((a..=b).collect()), asked: Mutex::default(), viewers: Mutex::default(), now: tokio::sync::Mutex::default() });
+            // Every viewer is a connection, and systems begin with room for a thousand.
+            let room = rlimit::increase_nofile_limit(1 << 20).unwrap_or(0);
+            if room < 10_000 { eprintln!("svale-relay: this system lets it have only {room} connections open") }
             let on = arg("--listen").unwrap_or_else(|| "127.0.0.1:8080".into());
             let listener = tokio::net::TcpListener::bind(&on).await.map_err(|e| format!("{on} can't be listened on: {e}"))?;
             println!("Svale is ready on http://{}", listener.local_addr()?);

@@ -1,10 +1,10 @@
 //! One loop that everything is told to and that decides what happens.
-use crate::{door::Knock, helper::Helper, store::{Item, Meeting, Recording, Store}, visca};
+use crate::{door::Knock, helper::Helper, store::{Item, Meeting, Recording, Store}, uplink::{self, Address, Heard, Uplink}, visca};
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, sync::mpsc, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
-use svale_core::{captions::{pause_mark, Segment}, director::{Director, Shot}, engine, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
+use svale_core::{captions::{pause_mark, Segment}, director::{Director, Shot}, engine, link::{FromChamber, FromServer}, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
 
-pub enum Msg { Door(Knock), Media(u32, Option<media::Event>), Engine(u32, Option<engine::Event>), Camera(String, Result<(), String>) }
+pub enum Msg { Door(Knock), Media(u32, Option<media::Event>), Engine(u32, Option<engine::Event>), Camera(String, Result<(), String>), Server(u32, Heard), Sent(String, String, Result<(), String>) }
 
 const PLAIN_BANNER: &str = include_str!("lower_third.svg");
 /// On air with nothing said for this long, the clerk is asked; and after the
@@ -15,9 +15,27 @@ const QUIET_RECESS: Duration = Duration::from_secs(15 * 60);
 const LOW: u64 = 4 << 30;
 /// Sound kept for an engine that may have to be started again: ten minutes.
 const HELD: usize = 10 * 60 * 100;
+/// How many lines the server is sent at a time.
+const LINES: usize = 200;
+/// A recording the server has is kept here this long as well, if there is room.
+const KEEP_MS: u64 = 30 * 24 * 3600 * 1000;
 
 struct Guest { say: mpsc::SyncSender<String>, who: Who, watches: bool }
 struct Fall { at: Instant, wait: Duration }
+
+/// The server, as the chamber sees it.
+#[derive(Default)]
+struct Relay {
+    to: Option<Address>, link: Option<Uplink>, no: u32, up: bool, why: String, viewers: usize,
+    /// Where the picture goes, and for which meeting.
+    stream: Option<(String, media::Server)>,
+    /// How many lines the server has of each meeting it has answered for.
+    has: BTreeMap<String, usize>,
+    /// What it was last told of the meeting, and of the words being said.
+    told: Option<svale_core::link::Meeting>, said: String,
+    /// A recording is on its way; and when the last try failed.
+    sending: bool, failed: Option<Fall>,
+}
 
 pub struct Station {
     store: Store, profile_dir: PathBuf, profile: Option<Profile>, problems: Vec<Problem>, read_at: Option<SystemTime>, engine_cmd: Option<String>, tx: mpsc::Sender<Msg>,
@@ -27,7 +45,7 @@ pub struct Station {
     /// Sound given to the engine and not yet answered for, and the pieces it is to answer.
     held: VecDeque<engine::Do>, pieces: VecDeque<(u64, u64)>, answered_to: u64, spoke: Vec<(u64, String)>,
     director: Director, cameras: BTreeMap<String, bool>, mic: bool, visca_no: u32,
-    trouble: BTreeMap<&'static str, String>, sound_at: Instant, quiet: bool, server_up: bool, behind: u64, dirty: bool, begun: Instant, quit: bool,
+    trouble: BTreeMap<&'static str, String>, sound_at: Instant, quiet: bool, server_up: bool, relay: Relay, older: Vec<Meeting>, behind: u64, dirty: bool, begun: Instant, quit: bool,
 }
 
 fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }
@@ -50,15 +68,20 @@ impl Station {
         let store = Store { dir: dir.clone() };
         let boot = boot();
         // A meeting that had not ended goes on.
-        let mut meeting = store.all().pop().filter(|m| m.kept.want != State::Ended);
+        let mut all = store.all();
+        let mut meeting = all.pop_if(|m| !m.ended());
+        // One that was left standing is not taken up again, but what was recorded is still sent.
+        for m in all.iter_mut().filter(|m| !m.ended()) { m.kept.want = State::Ended; for r in &mut m.recordings { r.closed = true } let _ = store.save(m); }
+        let older = all.into_iter().filter(|m| !m.delivered || m.recordings.iter().any(|r| !r.cleared)).collect();
         let rules = meeting.as_ref().map_or_else(|| Rules::new(&boot), |m| Rules::resumed(&m.kept, &boot));
         if let Some(m) = &mut meeting { m.kept = rules.kept(); for r in &mut m.recordings { r.closed = true } let _ = store.save(m); }
         let lines = meeting.as_ref().map_or(Vec::new(), |m| store.lines(&m.id));
         let mut s = Station { profile_dir: profile.unwrap_or_else(|| dir.join("profile")), store, profile: None, problems: Vec::new(), read_at: None, engine_cmd, tx, guests: BTreeMap::new(), meeting, rules, lines, saying: String::new(),
             media: None, media_no: 0, media_fall: None, encoder: String::new(), engine: None, engine_no: 0, engine_fall: None, model: String::new(),
             held: VecDeque::new(), pieces: VecDeque::new(), answered_to: 0, spoke: Vec::new(), director: Director::default(), cameras: BTreeMap::new(), mic: false, visca_no: 0,
-            trouble: BTreeMap::new(), sound_at: Instant::now(), quiet: false, server_up: false, behind: 0, dirty: true, begun: Instant::now(), quit: false };
+            trouble: BTreeMap::new(), sound_at: Instant::now(), quiet: false, server_up: false, relay: Relay::default(), older, behind: 0, dirty: true, begun: Instant::now(), quit: false };
         s.read_profile();
+        if let Some(to) = Address::read(&dir) { s.connect(to) }
         s
     }
 
@@ -90,6 +113,8 @@ impl Station {
             Msg::Media(no, e) if no == self.media_no => match e { Some(e) => self.media_said(e), None => self.media_ended() },
             Msg::Engine(no, e) if no == self.engine_no => match e { Some(e) => self.engine_said(e), None => self.engine_ended() },
             Msg::Camera(id, r) => { match r { Ok(()) => { self.trouble.remove("camera"); } Err(e) => { self.trouble.insert("camera", format!("Camera {id}: {e}")); } } self.dirty = true }
+            Msg::Server(no, h) if no == self.relay.no => { self.server_said(h); self.dirty = true }
+            Msg::Sent(id, file, r) => self.recording_sent(&id, &file, r),
             _ => {}
         }
     }
@@ -102,7 +127,7 @@ impl Station {
             "hello" => { if let (Some(g), "assistant") = (self.guests.get_mut(&id), v["who"].as_str().unwrap_or_default()) { g.who = Who::Outside } }
             "watch" => if let Some(g) = self.guests.get_mut(&id) { g.watches = v["on"].as_bool().unwrap_or(true) },
             "new" => {
-                if self.meeting.as_ref().is_some_and(|m| m.kept.want != State::Ended) { return Err("A meeting is already under way. End it first.".into()) }
+                if self.meeting.as_ref().is_some_and(|m| !m.ended()) { return Err("A meeting is already under way. End it first.".into()) }
                 if self.profile.is_none() { return Err("The profile has to be put right first.".into()) }
                 let title = text("title");
                 if title.is_empty() { return Err("Give the meeting a name.".into()) }
@@ -128,6 +153,18 @@ impl Station {
                 return self.go(who, to);
             }
             "decline" => self.rules.decline(),
+            "preset" => {
+                let (camera, preset) = (text("camera"), v["preset"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("Say which preset, by its number.")?);
+                if !self.profile.as_ref().is_some_and(|p| p.cameras.iter().any(|c| c.id == camera)) { return Err(format!("There is no camera \"{camera}\".")) }
+                if self.rules.want() != State::Active { return Err("The cameras stand still while the room is off air.".into()) }
+                self.shoot(Shot::Wide { camera, preset: Some(preset) });
+            }
+            "server" => {
+                if who != Who::Clerk { return Err("Only somebody at this computer can choose the server.".into()) }
+                let to = Address::new(&text("url"), &text("key"))?;
+                to.keep(&self.store.dir).map_err(|e| format!("The server's address can't be saved: {e}."))?;
+                self.connect(to);
+            }
             "still_here" => self.sound_now(),
             "speaker" => { let mic = text("mic"); self.speaker(if mic.is_empty() { None } else { Some(mic) }) }
             "mic" => { let (mic, open) = (text("mic"), v["open"].as_bool().unwrap_or(false)); self.microphone(&mic, open) }
@@ -145,9 +182,10 @@ impl Station {
     fn new_meeting(&mut self, title: String, agenda: Vec<Item>) -> Result<(), String> {
         self.rules = Rules::new(&boot());
         let began = now_ms();
-        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, recordings: Vec::new() };
+        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, recordings: Vec::new(), delivered: false };
         self.store.save(&m)?;
-        (self.meeting, self.director) = (Some(m), Director::default());
+        self.older.extend(self.meeting.replace(m));
+        self.director = Director::default();
         self.lines.clear(); self.spoke.clear(); self.forget_sound(); self.answered_to = 0;
         // The helper is told which meeting it records when it starts.
         self.media_no += 1;
@@ -182,11 +220,11 @@ impl Station {
 
     fn start_media(&mut self) {
         let (Some(p), Some(m)) = (&self.profile, &self.meeting) else { return };
-        if m.kept.want == State::Ended { return }
+        if m.ended() { return }
         let file = |f: &Option<PathBuf>| f.as_ref().map(|f| self.profile_dir.join(f));
         let setup = media::Setup { cameras: p.cameras.iter().map(|c| media::Source { id: c.id.clone(), source: c.source.clone() }).collect(), sound: p.sound.clone(),
             recordings: self.store.folder(&m.id), meeting: "opptak".into(), logo: p.logo.as_ref().map(|l| media::Logo { file: self.profile_dir.join(&l.file), x: l.x, y: l.y, opacity: l.opacity }),
-            recess: file(&p.slates.recess), closed: file(&p.slates.closed_session), server: None, kbit: 3000, base_ms: self.time() };
+            recess: file(&p.slates.recess), closed: file(&p.slates.closed_session), server: self.relay.stream.as_ref().filter(|(id, _)| *id == m.id).map(|(_, s)| s.clone()), kbit: 3000, base_ms: self.time() };
         self.media_no += 1;
         let (no, tx) = (self.media_no, self.tx.clone());
         match Helper::start(&beside("svale-media"), &[], move |e| { let _ = tx.send(Msg::Media(no, e)); }) {
@@ -362,13 +400,135 @@ impl Station {
         if let Some(m) = &self.media { m.tell(&media::Do::Camera { id: camera }); }
     }
 
+    // ---- the server ----
+
+    fn connect(&mut self, to: Address) {
+        let no = self.relay.no + 1;
+        self.relay = Relay { link: Some(Uplink::start(to.clone(), no, self.tx.clone())), to: Some(to), no, sending: self.relay.sending, ..Relay::default() };
+        self.stream_to(None);
+    }
+    fn say(&self, m: FromChamber) { if let (Some(l), true) = (&self.relay.link, self.relay.up) { l.say(m) } }
+    fn stream_to(&self, to: Option<media::Server>) { if let Some(m) = &self.media { m.tell(&media::Do::Server { to }); } }
+    fn is_now(&self, id: &str) -> bool { self.meeting.as_ref().is_some_and(|m| m.id == id) }
+    fn lines_of(&self, id: &str) -> Vec<Segment> { if self.is_now(id) { self.lines.clone() } else { self.store.lines(id) } }
+
+    fn server_said(&mut self, h: Heard) {
+        match h {
+            Heard::Up => {
+                (self.relay.up, self.relay.why, self.relay.told, self.relay.said) = (true, String::new(), None, String::new());
+                self.relay.has.clear();
+                for m in self.older.iter().filter(|m| !m.delivered) { self.say(FromChamber::Meeting(m.told(Some(State::Ended), self.store.lines(&m.id).len()))) }
+            }
+            Heard::Down(why) => (self.relay.up, self.relay.why, self.relay.viewers) = (false, why, 0),
+            Heard::Said(FromServer::Have { meeting, lines, files }) => {
+                let all = self.lines_of(&meeting);
+                let known = self.meeting.iter_mut().chain(&mut self.older).find(|m| m.id == meeting);
+                let Some(m) = known else { return };
+                for r in m.recordings.iter_mut().filter(|r| files.contains(&r.file)) { r.sent = true }
+                if lines < all.len() { self.send_lines(&meeting, &all, lines) }
+                self.relay.has.insert(meeting, lines);
+                self.see_delivered();
+            }
+            Heard::Said(FromServer::Stream { meeting, port, passphrase }) => {
+                let Some(to) = &self.relay.to else { return };
+                let to = media::Server { address: format!("{}:{port}", to.host()), stream_id: meeting.clone(), passphrase };
+                let same = self.relay.stream.as_ref().is_some_and(|(id, s)| *id == meeting && *s == to);
+                if !same && self.is_now(&meeting) { self.relay.stream = Some((meeting, to.clone())); self.stream_to(Some(to)) }
+            }
+            Heard::Said(FromServer::Viewers { count }) => self.relay.viewers = count,
+            Heard::Said(FromServer::Ask { id, what }) => {
+                // Only what an outside system has a use for.
+                let r = match what["cmd"].as_str() { Some("go" | "agenda" | "preset") => self.asked(0, Who::Outside, &what), _ => Err("The chamber does not do that for others.".into()) };
+                let offered = matches!(&r, Ok(v) if v["offered"] == true);
+                self.say(FromChamber::Answer { id, ok: r.is_ok(), error: r.err().unwrap_or_default(), offered });
+            }
+        }
+    }
+
+    /// The next of these lines, from number `from` on.
+    fn send_lines(&self, meeting: &str, all: &[Segment], from: usize) {
+        let lines = all[from..all.len().min(from + LINES)].to_vec();
+        self.say(FromChamber::Lines { meeting: meeting.into(), from, lines });
+    }
+
+    /// Tell the server what has changed since it was last told.
+    fn tell_server(&mut self) {
+        if !self.relay.up { return }
+        let Some(m) = &self.meeting else { return };
+        let (id, now) = (m.id.clone(), m.told(self.rules.shown(), 0));
+        if self.relay.told.as_ref() != Some(&now) {
+            self.relay.told = Some(now.clone());
+            self.say(FromChamber::Meeting(svale_core::link::Meeting { lines: self.lines.len(), ..now }));
+        }
+        // It has answered for all it was sent, and there is more.
+        let sent = self.relay.has.get(&id).copied();
+        if let Some(from) = sent.filter(|n| *n < self.lines.len()) {
+            self.relay.has.remove(&id);
+            self.send_lines(&id, &self.lines, from);
+        }
+        if self.saying != self.relay.said {
+            self.relay.said = self.saying.clone();
+            let at = self.time();
+            if self.rules.want() == State::Active && !self.saying.is_empty() { self.say(FromChamber::Saying { meeting: id, line: Segment { start_ms: at, end_ms: at, speaker: self.who_spoke(at.saturating_sub(5000), at), text: self.saying.clone() } }) }
+        }
+    }
+
+    /// One finished recording at a time, and none while the room is on air: the line is the stream's.
+    fn send_recording(&mut self) {
+        let wait = self.relay.failed.as_ref().is_some_and(|f| f.at.elapsed() < f.wait.max(Duration::from_secs(5)));
+        if !self.relay.up || self.relay.sending || wait || self.rules.want() == State::Active { return }
+        let Some(to) = self.relay.to.clone() else { return };
+        // The server has to know the meeting first.
+        let next = self.meeting.iter().chain(&self.older).filter(|m| self.relay.has.contains_key(&m.id)).find_map(|m| Some((m.id.clone(), m.to_send().next()?.file.clone())));
+        let Some((id, file)) = next else { return };
+        self.relay.sending = true;
+        let (tx, path) = (self.tx.clone(), self.store.folder(&id).join(&file));
+        thread::spawn(move || { let r = uplink::upload(&to, &id, &path); let _ = tx.send(Msg::Sent(id, file, r)); });
+    }
+    fn recording_sent(&mut self, id: &str, file: &str, r: Result<(), String>) {
+        self.relay.sending = false;
+        match r {
+            Ok(()) => {
+                (self.relay.failed, _) = (None, self.trouble.remove("sending"));
+                if let Some(m) = self.meeting.iter_mut().chain(&mut self.older).find(|m| m.id == id) {
+                    for r in m.recordings.iter_mut().filter(|r| r.file == file) { r.sent = true }
+                    let _ = self.store.save(m);
+                }
+                self.see_delivered();
+            }
+            Err(e) => { self.trouble.insert("sending", e); self.relay.failed = Some(next(self.relay.failed.take())) }
+        }
+        self.dirty = true;
+    }
+    fn see_delivered(&mut self) {
+        for m in self.meeting.iter_mut().chain(&mut self.older).filter(|m| m.ended() && !m.delivered) {
+            let Some(has) = self.relay.has.get(&m.id) else { continue };
+            if m.recordings.iter().all(|r| r.sent) && *has >= self.store.lines(&m.id).len() { m.delivered = true; let _ = self.store.save(m); }
+        }
+    }
+
+    /// Recordings go from here only when the server has them, oldest first:
+    /// after a month, or sooner when the disk is nearly full.
+    fn clear(&mut self, low: bool) {
+        let now = now_ms();
+        for m in self.older.iter_mut().filter(|m| m.delivered) {
+            if !low && now.saturating_sub(m.began) < KEEP_MS { continue }
+            let Some(r) = m.recordings.iter_mut().find(|r| r.sent && !r.cleared) else { continue };
+            // Noted before it goes, so that the note never says less than is true.
+            r.cleared = true;
+            let path = self.store.folder(&m.id).join(&r.file);
+            if self.store.save(m).is_ok() { let _ = std::fs::remove_file(path); }
+            return;
+        }
+    }
+
     // ---- time passing ----
 
     fn sound_now(&mut self) { self.sound_at = Instant::now(); if self.quiet { self.quiet = false; self.dirty = true } }
 
     fn tick(&mut self) {
         let due = |f: &Option<Fall>| f.as_ref().is_none_or(|f| f.at.elapsed() >= f.wait);
-        let under_way = self.meeting.as_ref().is_some_and(|m| m.kept.want != State::Ended);
+        let under_way = self.meeting.as_ref().is_some_and(|m| !m.ended());
         if self.media.is_none() && under_way && due(&self.media_fall) { self.start_media() }
         if self.engine.is_none() && under_way && due(&self.engine_fall) { self.start_engine() }
 
@@ -380,12 +540,16 @@ impl Station {
         }
         if (self.begun.elapsed().as_millis() / 100).is_multiple_of(20) {
             self.read_profile();
-            match fs4::available_space(&self.store.dir) {
+            let left = fs4::available_space(&self.store.dir);
+            self.clear(left.as_ref().is_ok_and(|b| *b < LOW));
+            match left {
                 Ok(b) if b < LOW => { self.trouble.insert("space", format!("The disk is nearly full: {} GB left. Make room before the next meeting.", b >> 30)); }
                 Ok(_) => { self.trouble.remove("space"); }
                 Err(_) => {}
             }
         }
+        if self.dirty { self.tell_server() }
+        self.send_recording();
         if self.dirty { self.dirty = false; let s = json!({"state": self.state()}).to_string(); self.guests.retain(|_, g| !matches!(g.say.try_send(s.clone()), Err(mpsc::TrySendError::Disconnected(_)))); }
     }
 
@@ -419,12 +583,13 @@ impl Station {
         let m = self.meeting.as_ref();
         json!({
             "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda,
-                "files": m.recordings.len(), "to_send": m.recordings.iter().filter(|r| r.closed && !r.sent).count()})),
+                "files": m.recordings.len(), "to_send": m.to_send().count()})),
+            "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
             "quiet": self.quiet,
             "municipality": self.profile.as_ref().map(|p| &p.name), "problems": self.problems, "profile_folder": self.profile_dir,
             "seats": self.profile.as_ref().map(|p| p.seats.iter().map(|s| json!({"mic": s.mic_id, "name": s.speaker_name, "title": s.title_or_party})).collect::<Vec<_>>()),
             "speaking": self.director.speaking(), "cameras": self.cameras, "microphone": self.mic, "encoder": self.encoder, "model": self.model, "behind_ms": self.behind,
-            "server": {"up": self.server_up}, "trouble": self.trouble.values().collect::<Vec<_>>(),
+            "server": {"url": self.relay.to.as_ref().map(|t| &t.url), "connected": self.relay.up, "why": self.relay.why, "up": self.server_up, "watching": self.relay.viewers}, "trouble": self.trouble.values().collect::<Vec<_>>(),
             "lines": self.lines[self.lines.len().saturating_sub(200)..], "line_count": self.lines.len(), "saying": self.saying,
         })
     }

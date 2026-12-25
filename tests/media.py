@@ -111,6 +111,17 @@ def stranger(d):
     assert not [e for e in m.of("server") if e["up"]], "the window would say the server is there"
     return "nothing sent"
 
+def orphan(d):
+    """The station is gone from one moment to the next: the recording is finished and nothing stays behind."""
+    p = port(); listen(p, f"{d}/got.ts"); m = Media(d, server=server(p)); m.wait("camera", up=True); m.mode("live"); m.wait("server", up=True); time.sleep(2)
+    m.p.stdin.close(); t = time.monotonic()
+    m.p.wait(12); took = time.monotonic() - t; seconds, _ = probe(m.of("file_begun")[0]["path"]); assert seconds > 1.5, seconds
+    # The same, with nobody left to hear it: what it says can't be written.
+    k = subprocess.Popen([BIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True); LEFT.append(k); os.mkdir(f"{d}/two")
+    for c in ({"do": "open", "cameras": [{"id": "a", "source": "test"}], "sound": "test", "recordings": f"{d}/two", "meeting": "m", "server": server(p)}, {"do": "mode", "n": 1, "mode": "live"}): k.stdin.write(json.dumps(c) + "\n"); k.stdin.flush()
+    for l in k.stdout:
+        if '"sound"' in l: break
+    time.sleep(.1); k.stdout.close(); k.stdin.close(); t = time.monotonic(); k.wait(12); assert os.listdir(f"{d}/two"); return f"ended after {took:.1f}s and {time.monotonic() - t:.1f}s"
 def run(f):
     with tempfile.TemporaryDirectory() as d:
         try: return f.__name__, True, f(d)
@@ -118,7 +129,7 @@ def run(f):
             import traceback; where = traceback.extract_tb(e.__traceback__)[1].lineno
             return f.__name__, False, f"line {where}: {type(e).__name__}: {e}\n" + open(f"{d}/err").read()[-700:]
 if __name__ == "__main__":
-    wanted = [f for f in (meeting, killed, stream, stranger) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (meeting, killed, stream, stranger, orphan) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
     for x in LEFT:
         if x.poll() is None: x.kill()

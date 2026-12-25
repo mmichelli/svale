@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, io::{BufRead, Write}, path::{Path, PathBuf}};
 pub use svale_core::link::Item;
-use svale_core::{captions::Segment, meeting::Kept};
+use svale_core::{captions::Segment, link, meeting::{Kept, State}};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Recording { pub file: String, pub at_ms: u64, pub closed: bool, #[serde(default)] pub sent: bool, #[serde(default)] pub cleared: bool }
@@ -17,6 +17,8 @@ pub struct Meeting {
     pub kept: Kept,
     #[serde(default)] pub agenda: Vec<Item>,
     #[serde(default)] pub recordings: Vec<Recording>,
+    /// The server has the whole of an ended meeting: every line and recording.
+    #[serde(default)] pub delivered: bool,
 }
 
 pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -29,6 +31,17 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     if let Some(d) = path.parent() { fs::File::open(d)?.sync_all()?; }
     Ok(())
+}
+
+impl Meeting {
+    pub fn ended(&self) -> bool { self.kept.want == State::Ended }
+    pub fn to_send(&self) -> impl Iterator<Item = &Recording> { self.recordings.iter().filter(|r| r.closed && !r.sent) }
+
+    /// As the server is told of it.  `lines` is how many there are.
+    pub fn told(&self, state: Option<State>, lines: usize) -> link::Meeting {
+        link::Meeting { id: self.id.clone(), title: self.title.clone(), began: self.began, state, agenda: self.agenda.clone(),
+            files: self.recordings.iter().filter(|r| r.closed).map(|r| (r.file.clone(), r.at_ms)).collect(), open: self.recordings.iter().any(|r| !r.closed), lines }
+    }
 }
 
 pub struct Store { pub dir: PathBuf }

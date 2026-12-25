@@ -8,6 +8,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+signal-hook = { version = "0.3", default-features = false }
 svale-core = { path = "../core" }
 gst = { package = "gstreamer", version = "0.25" }
 gst-app = { package = "gstreamer-app", version = "0.25" }

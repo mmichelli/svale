@@ -13,3 +13,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 interprocess = "2"
 fs4 = "1.1"
+sha2 = "0.10"
+tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "json", "platform-verifier"] }

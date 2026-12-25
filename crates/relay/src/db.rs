@@ -106,10 +106,10 @@ impl Db {
         t.commit()?;
         Ok(n)
     }
-    pub fn lines(&self, id: &str) -> R<Vec<Segment>> {
+    pub fn lines(&self, id: &str, from_ms: u64) -> R<Vec<Segment>> {
         let c = self.lock();
-        let mut s = c.prepare_cached("SELECT start_ms,end_ms,speaker,text FROM lines WHERE meeting=? ORDER BY i")?;
-        let r = s.query_map([id], |r| Ok(Segment { start_ms: r.get::<_, i64>(0)? as u64, end_ms: r.get::<_, i64>(1)? as u64, speaker: r.get(2)?, text: r.get(3)? }))?.collect(); r
+        let mut s = c.prepare_cached("SELECT start_ms,end_ms,speaker,text FROM lines WHERE meeting=? AND end_ms>=? ORDER BY i")?;
+        let r = s.query_map(params![id, from_ms as i64], |r| Ok(Segment { start_ms: r.get::<_, i64>(0)? as u64, end_ms: r.get::<_, i64>(1)? as u64, speaker: r.get(2)?, text: r.get(3)? }))?.collect(); r
     }
     pub fn line_count(&self, id: &str) -> R<usize> { self.lock().query_row("SELECT line_count FROM meetings WHERE id=?", [id], |r| r.get::<_, i64>(0)).map(|n| n as usize) }
     pub fn files(&self, id: &str) -> R<Vec<String>> { let c = self.lock(); let mut s = c.prepare_cached("SELECT file FROM files WHERE meeting=?")?; let r = s.query_map([id], |r| r.get(0))?.collect(); r }
@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(d.add_lines(p.id, &id, 0, &[line(1), line(2)]).unwrap(), 2);
         assert_eq!(d.add_lines(p.id, &id, 1, &[line(2), line(3)]).unwrap(), 3);
         assert_eq!(d.add_lines(p.id, &id, 7, &[line(9)]).unwrap(), 3, "a hole is not made");
-        assert_eq!(d.lines(&id).unwrap(), [line(1), line(2), line(3)]);
+        assert_eq!(d.lines(&id, 0).unwrap(), [line(1), line(2), line(3)]);
         assert!(d.add_lines(p.id + 1, &id, 3, &[line(4)]).is_err(), "another municipality can't write here");
     }
 }

@@ -30,7 +30,7 @@ pub struct Logo { pub file: PathBuf, pub x: i32, pub y: i32, pub opacity: f64 }
 
 /// Where the stream goes.  Given on standard input, never as an argument,
 /// so that the passphrase is not in the list of running programs.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Server { pub address: String, pub stream_id: String, pub passphrase: String }
 impl std::fmt::Debug for Server {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { write!(f, "Server({})", self.address) }
@@ -46,6 +46,8 @@ pub enum Do {
     /// The banner as SVG; empty takes it away.
     Banner { svg: String },
     Gain { db: f64 },
+    /// Where the stream goes from now on; nothing stops it.
+    Server { to: Option<Server> },
     Quit,
 }
 

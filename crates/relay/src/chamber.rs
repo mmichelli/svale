@@ -39,6 +39,7 @@ async fn talk(app: Shared, place: Place, ws: WebSocket) {
             m = rx.recv() => { let Some(m) = m else { break }; if out.send(Message::text(serde_json::to_string(&m).unwrap_or_default())).await.is_err() { break } }
             _ = beat.tick() => {
                 if heard.elapsed() > Duration::from_secs(35) || app.chambers.lock().unwrap().get(&place.id).is_none_or(|c| c.no != no) { break }
+                let _ = tx.try_send(FromServer::Viewers { count: watching(&app, &place) });
                 if out.send(Message::Ping(Bytes::new())).await.is_err() { break }
             }
             m = from.next() => {
@@ -62,6 +63,7 @@ fn said(app: &Shared, place: &Place, tx: &tokio::sync::mpsc::Sender<FromServer>,
             let id = app.db.take(place, &m)?;
             let lines = app.db.line_count(&id)?;
             let _ = tx.try_send(FromServer::Have { meeting: m.id.clone(), lines, files: app.db.files(&id)? });
+            if m.state != Some(S::Active) { app.saying.lock().unwrap().remove(&id); }
             if m.state == Some(S::Ended) { stop_sending(app, &id) }
             else if let Some((port, passphrase)) = sending(app, &id, m.began) { let _ = tx.try_send(FromServer::Stream { meeting: m.id, port, passphrase }); }
         }
@@ -95,10 +97,15 @@ fn sending(app: &Shared, id: &str, began: u64) -> Option<(u16, String)> {
     all.insert(id.into(), Sending { live, port, passphrase: passphrase.clone() });
     Some((port, passphrase))
 }
+fn watching(app: &Shared, place: &Place) -> usize {
+    let prefix = format!("{}-", place.slug);
+    app.viewers.lock().unwrap().iter_mut().filter(|(id, _)| id.starts_with(&prefix)).map(|(_, w)| w.count()).sum()
+}
 fn release(app: &Shared, s: &Sending) { s.live.stop(); app.ports.lock().unwrap().insert(s.port); }
 fn stop_sending(app: &Shared, id: &str) {
     if let Some(s) = app.live.lock().unwrap().remove(id) { release(app, &s) }
     app.saying.lock().unwrap().remove(id);
+    app.viewers.lock().unwrap().remove(id);
 }
 
 // ---- files ----

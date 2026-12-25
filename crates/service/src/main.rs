@@ -15,6 +15,7 @@ mod door;
 mod helper;
 mod station;
 mod store;
+mod uplink;
 mod visca;
 
 use std::{path::PathBuf, sync::mpsc};
