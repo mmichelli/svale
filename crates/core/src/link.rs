@@ -23,7 +23,13 @@ pub struct Meeting {
     /// Whether a recording is still being written, or its helper is starting again.
     pub open: bool,
     pub lines: usize,
+    /// The planned meeting that this is, when the clerk chose one.
+    #[serde(default)] pub plan: Option<i64>,
 }
+
+/// A meeting in the municipality's timetable.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Plan { pub id: i64, pub title: String, pub at: u64, #[serde(default)] pub room: String, #[serde(default)] pub agenda: Vec<String>, #[serde(default)] pub words: Vec<String> }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -44,6 +50,8 @@ pub enum FromServer {
     Stream { meeting: String, port: u16, passphrase: String },
     /// How many are watching.
     Viewers { count: usize },
+    /// The next meetings in the timetable, all of them each time.
+    Plans { plans: Vec<Plan> },
     /// Something an outside system asks of the chamber: a command as a window
     /// gives it.  It never counts as the clerk's.
     Ask { id: u64, what: serde_json::Value },

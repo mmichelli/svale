@@ -139,6 +139,8 @@ impl Db {
             if let Some(k) = kind { say(&t, p.id, k, &serde_json::json!({"meeting": id, "title": m.title, "state": state}))? }
             // The meeting that was planned for about now is this one, and its link leads here.
             if was == "idle" && state == "active" {
+                // The one the clerk chose, whenever it is; or else the one it is likely to be.
+                t.execute("UPDATE plans SET meeting=?1 WHERE id=?2 AND place=?3 AND meeting IS NULL AND NOT EXISTS(SELECT 1 FROM plans WHERE meeting=?1)", params![id, m.plan, p.id])?;
                 t.execute("UPDATE plans SET meeting=?1 WHERE id=(SELECT id FROM plans WHERE place=?2 AND meeting IS NULL AND NOT cancelled AND abs(at-?3)<=?4 ORDER BY lower(title)<>lower(?5),abs(at-?3) LIMIT 1)
                     AND NOT EXISTS(SELECT 1 FROM plans WHERE meeting=?1)", params![id, p.id, now() as i64, NEAR_MS, m.title])?;
             }
@@ -525,13 +527,16 @@ mod tests {
         let hour = 3_600_000;
         let make = |title: &str, at: u64, cancelled| d.set_plan(&Plan { id: 0, place: p.id, title: title.into(), at, room: String::new(), agenda: vec![], words: vec![], cancelled, changes: 0, changed_at: 0, meeting: None }).unwrap().unwrap();
         let (off, near, named, later) = (make("Kommunestyret", now(), true), make("Formannskapet", now(), false), make("kommunestyret", now() + hour, false), make("Kommunestyret", now() + 30 * hour, false));
-        let mut m = Meeting { id: "1".into(), title: "Kommunestyret".into(), began: 0, state: Some(State::Idle), agenda: vec![], item: None, files: vec![], open: true, lines: 0 };
+        let mut m = Meeting { id: "1".into(), title: "Kommunestyret".into(), began: 0, state: Some(State::Idle), agenda: vec![], item: None, files: vec![], open: true, lines: 0, plan: None };
         let of = |id| d.plan(id).unwrap().unwrap().meeting;
         d.take(&p, &m).unwrap(); assert_eq!(of(named), None, "it has not started");
         m.state = Some(State::Active); let id = d.take(&p, &m).unwrap();
         assert_eq!([of(off), of(near), of(named), of(later)], [None, None, Some(id.clone()), None]);
         m.state = Some(State::Recess); d.take(&p, &m).unwrap(); m.state = Some(State::Active); d.take(&p, &m).unwrap(); assert_eq!(of(near), None, "one meeting is one plan");
         d.forget(&id).unwrap(); assert_eq!(of(named), None);
+        let chosen = make("Formannskapet", now() + 9 * 24 * 3600 * 1000, false); let nearer = make("Kommunestyret", now(), false);
+        let mut m = Meeting { id: "9".into(), plan: Some(chosen), state: Some(State::Idle), ..m }; d.take(&p, &m).unwrap(); assert_eq!(of(chosen), None, "it has not begun");
+        m.state = Some(State::Active); d.take(&p, &m).unwrap(); assert_eq!((of(chosen), of(nearer)), (Some(format!("{}-9", p.slug)), None), "the clerk's choice counts");
         assert!(d.set_plan(&Plan { place: p.id + 1, ..d.plan(near).unwrap().unwrap() }).unwrap().is_none() && !d.drop_plan(p.id + 1, near).unwrap(), "another municipality can't change it");
     }
     #[test]
@@ -539,7 +544,7 @@ mod tests {
         let d = Db::open(Path::new(":memory:")).unwrap();
         let (chamber, _) = d.add_place("svaledal", "Svaledal").unwrap();
         let p = d.chamber(&chamber).unwrap().unwrap();
-        let id = d.take(&p, &Meeting { id: "1".into(), title: "M".into(), began: 0, state: Some(State::Active), agenda: vec![], item: None, files: vec![], open: true, lines: 0 }).unwrap();
+        let id = d.take(&p, &Meeting { id: "1".into(), title: "M".into(), began: 0, state: Some(State::Active), agenda: vec![], item: None, files: vec![], open: true, lines: 0, plan: None }).unwrap();
         d.add_lines(p.id, &id, 0, &[line(1), line(2)]).unwrap();
         for _ in 0..2 { assert!(d.tip(&id, 0, "Kari", "linje én", 2).unwrap()) }
         assert_eq!(d.tip_count(&id).unwrap(), 1, "twice is once");
@@ -558,7 +563,7 @@ mod tests {
         let (chamber, admin) = d.add_place("svaledal", "Svaledal").unwrap();
         assert!(d.chamber(&admin).unwrap().is_none() && d.key(&chamber).unwrap().is_none(), "one key is not the other");
         let p = d.chamber(&chamber).unwrap().unwrap();
-        let m = Meeting { id: "1".into(), title: "M".into(), began: 0, state: Some(State::Active), agenda: vec![], item: None, files: vec![], open: true, lines: 0 };
+        let m = Meeting { id: "1".into(), title: "M".into(), began: 0, state: Some(State::Active), agenda: vec![], item: None, files: vec![], open: true, lines: 0, plan: None };
         let id = d.take(&p, &m).unwrap();
         assert_eq!(d.add_lines(p.id, &id, 0, &[line(1), line(2)]).unwrap(), 2);
         assert_eq!(d.add_lines(p.id, &id, 1, &[line(2), line(3)]).unwrap(), 3);

@@ -60,3 +60,5 @@ levelbar block.filled { background: #2E7D4F; }
 levelbar block.high { background: #D98A00; }
 levelbar block.full { background: #C22B12; }
 levelbar block.empty { background: alpha(currentColor, .16); }
+.plans > row { padding: 7px 12px; }
+.plans > row.now { font-weight: 700; box-shadow: inset 4px 0 @accent_bg_color; }

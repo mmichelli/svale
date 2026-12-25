@@ -21,6 +21,9 @@ pub struct Meeting {
     #[serde(default)] pub words: Vec<String>,
     /// When it came to stand as it does.
     #[serde(default)] pub since: Option<u64>,
+    /// The planned meeting that this is, and when that was to begin.
+    #[serde(default)] pub plan: Option<i64>,
+    #[serde(default)] pub at: Option<u64>,
     /// Nobody outside ever hears of it, and it is thrown away when it ends.
     #[serde(default)] pub practice: bool,
     #[serde(default)] pub recordings: Vec<Recording>,
@@ -47,13 +50,18 @@ impl Meeting {
     /// As the server is told of it.  `lines` is how many there are.
     pub fn told(&self, state: Option<State>, lines: usize) -> link::Meeting {
         link::Meeting { id: self.id.clone(), title: self.title.clone(), began: self.began, state, agenda: self.agenda.clone(), item: self.item,
-            files: self.recordings.iter().filter(|r| r.closed).map(|r| (r.file.clone(), r.at_ms)).collect(), open: self.recordings.iter().any(|r| !r.closed), lines }
+            files: self.recordings.iter().filter(|r| r.closed).map(|r| (r.file.clone(), r.at_ms)).collect(), open: self.recordings.iter().any(|r| !r.closed), lines, plan: self.plan }
     }
 }
 
 pub struct Store { pub dir: PathBuf }
 
 impl Store {
+    fn planned(&self) -> PathBuf { self.dir.join("plans.json") }
+    /// The timetable as the server last told it, for when the server is away.
+    pub fn plans(&self) -> Vec<link::Plan> { fs::read(self.planned()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
+    pub fn keep_plans(&self, all: &[link::Plan]) -> std::io::Result<()> { write_whole(&self.planned(), &serde_json::to_vec_pretty(all)?) }
+
     pub fn folder(&self, id: &str) -> PathBuf { self.dir.join("meetings").join(id) }
 
     pub fn save(&self, m: &Meeting) -> Result<(), String> {

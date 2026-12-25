@@ -55,6 +55,19 @@ def closed(out, d, s, screen):
     press(screen, "ctrl+1", "Up"); screen.shot(f"{out}/c3b.png"); press(screen, "Return"); c.at("active"); time.sleep(1); screen.shot(f"{out}/c4.png"); c.go("ended"); time.sleep(2); screen.shot(f"{out}/c5.png")
     c.ask("new", title="Formannskapet", agenda=AGENDA, words=["Elvebakken"]); c.at("idle"); time.sleep(1); press(screen, "ctrl+shift+p", "=forkast", "Return"); time.sleep(1); screen.shot(f"{out}/c6.png"); press(screen, "Up", "Return"); c.at("ended"); time.sleep(1.5); screen.shot(f"{out}/c7.png")
     press(screen, "ctrl+Return"); c.at("idle"); m = c.state["meeting"]; assert (m["title"], len(m["agenda"]), m["words"]) == ("Formannskapet", len(AGENDA), ["Elvebakken"]), m; return [w]
+def plans(out, d, s, screen):
+    """Today's meeting is in the form by itself; what the clerk has written is not written over."""
+    import server; from server import Relay
+    r = Relay(d); c = s.c; now = int(time.time() * 1000); add = lambda t, at, **a: r.post("/v1/plans", {"title": t, "at": at, **a})[1]["id"]
+    one = add("Formannskapet", now - 60_000, agenda=AGENDA[:3], words=["Elvebakken"], room="Kommunestyresalen"); two = add("Kommunestyret", now + 7 * 86_400_000, agenda=AGENDA[3:])
+    c.ask("server", url=r.url(), key=r.chamber); c.until("told", lambda x: len(x["plans"]) == 2); w = window(d, screen); time.sleep(4); screen.shot(f"{out}/p1.png")
+    add("Kontrollutvalget", now + 2 * 86_400_000); c.until("three", lambda x: len(x["plans"]) == 3, 20); time.sleep(1); press(screen, "ctrl+Return"); c.at("idle"); m = c.state["meeting"]; assert (m["plan"], m["title"], len(m["agenda"]), m["words"]) == (one, "Formannskapet", 3, ["Elvebakken"]), m
+    time.sleep(3); screen.shot(f"{out}/p2.png"); c.ask("go", to="ended"); c.at("ended"); time.sleep(1)
+    # The clerk writes, and then the plan is changed on the server.
+    press(screen, "ctrl+a", "=Ekstra"); r.post(f"/v1/plans/{one}", {"title": "Noe annet", "at": now, "agenda": ["X"]}, method="PUT"); c.until("changed", lambda x: x["plans"][0]["title"] == "Noe annet", 20); time.sleep(1); screen.shot(f"{out}/p3.png")
+    press(screen, "ctrl+Return"); c.at("idle"); m = c.state["meeting"]; assert (m["title"], len(m["agenda"]), m["plan"]) == ("Ekstra", 3, one), m; c.ask("go", to="ended"); c.at("ended"); time.sleep(1)
+    # Another meeting is not taken for the planned one.
+    press(screen, "shift+Tab", "Down", "Return"); time.sleep(.5); screen.shot(f"{out}/p5.png"); press(screen, "Return"); assert c.state["plans"]; press(screen, "shift+Tab", "Down", "Down", "Down", "Return"); time.sleep(.5); screen.shot(f"{out}/p4.png"); press(screen, "ctrl+Return"); c.at("idle"); m = c.state["meeting"]; assert (m["plan"], m["title"]) == (None, "Ekstra"), m; return [w]
 def setup(out, d, s, screen):
     """Every page of the setup."""
     all = []
@@ -75,7 +88,7 @@ def run(out, f, profile):
         screen.close(); s.p.terminate(); s.p.wait()
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True); bad = 0
-    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE), (closed, PROFILE)):
+    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE), (closed, PROFILE), (plans, PROFILE)):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             try: run(sys.argv[1], f, p)
             except Exception as e: bad = 1; print("FAILED", f.__name__, "-", repr(e)[:900])

@@ -65,6 +65,9 @@ window tells what is in place; once it is, each camera, the sound, the captions
 and the server are shown as working or not. To have no server, or no camera, is
 a choice and not a fault.
 
+What the clerk has written is never written over by itself: a planned meeting
+fills the form only while nobody has touched it, and otherwise asks.
+
 ## Actions
 
 Everything the window can do has a name in one list, `crates/core/src/keys.rs`.

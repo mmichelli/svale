@@ -75,6 +75,19 @@ def practice(d):
     c.ask("new", title="Hemmelig prøve", practice=True, agenda=["A"]); c.at("idle"); c.go("active"); c.until("lines", lambda x: x["line_count"] > 0); assert len(station.files(d)) == 1 and not c.state["server"]["up"]
     c.go("recess"); c.ask("go", to="ended"); c.until("over", lambda x: x["meeting"] is None); time.sleep(1); assert not os.listdir(f"{d}/meetings"), "something was kept"; assert not r.rows("SELECT id FROM meetings"), "the server heard of it"
     c.ask("new", title="Kommunestyret"); c.at("idle"); soon("the real one is known", lambda: r.rows("SELECT id FROM meetings")); c.go("active"); c.until("the public has it", lambda x: x["server"]["up"], 20); return "nothing left, and the real one after it reached the public"
+def planned(d):
+    """The timetable reaches the clerk, follows what the municipality does, is there without the server, and the meeting is the one that was chosen."""
+    r = Relay(d); now = int(time.time() * 1000); add = lambda t, h, **a: r.post("/v1/plans", {"title": t, "at": now + int(h * 3_600_000), **a})[1]["id"]; hour = 3_600_000
+    near, far, off = add("Kommunestyret", .5, agenda=["Budsjett"], words=["Elvebakken"], room="Salen"), add("Formannskapet", 200, agenda=["Skole", "Vei"]), add("Avlyst", 3); add("Forbi", -9)
+    s = Station(d); c = s.c; ids = lambda x: [p["id"] for p in x["plans"]]; c.ask("server", url=r.url(), key=r.chamber); c.until("the timetable", lambda x: ids(x) == [near, off, far]); assert c.state["plans"][0]["room"] == "Salen"
+    assert r.post(f"/v1/plans/{off}", {"title": "Avlyst", "at": now + 3 * hour, "cancelled": True}, method="PUT")[0] == 200; c.until("without the cancelled one", lambda x: ids(x) == [near, far], 20)
+    # The clerk holds the later one today: that is the one people are led to.
+    c.ask("new", ok=False, plan=off); c.ask("new", plan=far); c.at("idle"); m = c.state["meeting"]; assert (m["title"], [i["title"] for i in m["agenda"]], m["plan"], c.state["plans"]) == ("Formannskapet", ["Skole", "Vei"], far, []), m
+    c.go("active"); of = lambda id: r.rows(f"SELECT meeting FROM plans WHERE id={id}")[0][0]; soon("the plan leads to it", lambda: of(far)); assert of(far) == "svaledal-" + m["id"] and not of(near); c.until("a file", lambda x: x["meeting"]["files"]); c.go("ended")
+    # Without the server, and after a new start.
+    r.p.kill(); r.p.wait(); s.p.kill(); s.p.wait(); s.start(); c = s.c; c.until("from the copy", lambda x: ids(x) == [near]); c.ask("new", plan=near, title="Kommunestyret, ekstra", agenda=["Bare dette"]); c.at("idle"); m = c.state["meeting"]
+    assert (m["title"], len(m["agenda"]), m["words"]) == ("Kommunestyret, ekstra", 1, ["Elvebakken"]), m
+    c.go("active"); r.start(); soon("the plan leads to it, afterwards", lambda: of(near), 40); return "chosen, followed, and there without the server"
 def dropped(d):
     """A meeting that was prepared and never begun is forgotten; the public's timetable still has the one that is to be."""
     r = Relay(d); assert r.post("/v1/plans", {"title": "Kommunestyret", "at": int(time.time() * 1000) + 600_000, "agenda": ["Budsjett"]})[0] < 300
@@ -132,7 +145,7 @@ def run(f):
             for p in LEFT:
                 if any(str(a).startswith(d) for a in p.args) and p.poll() is None: p.kill()
 if __name__ == "__main__":
-    wanted = [f for f in (watched, practice, dropped, server_dies, chamber_dies, strangers, tls) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (watched, practice, planned, dropped, server_dies, chamber_dies, strangers, tls) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1500])
     sys.exit(not all(x[0] for x in done))

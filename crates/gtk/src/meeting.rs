@@ -108,7 +108,7 @@ impl Page {
         let my = me.clone(); on(ui, "agenda", move |_| my.edit());
         // The window says by itself when starting has taken too long.
         let my = me.clone();
-        glib::timeout_add_seconds_local(2, move || { if my.root.is_mapped() { my.tell_time(); if my.live_since.get().is_some() { let s = my.now.borrow().clone(); my.show(&s) } } glib::ControlFlow::Continue });
+        glib::timeout_add_seconds_local(2, move || { if my.root.is_mapped() { my.tell_time(); let idle = my.now.borrow()["meeting"]["wanted"] == "idle"; if my.live_since.get().is_some() || idle { let s = my.now.borrow().clone(); my.show(&s) } } glib::ControlFlow::Continue });
         me
     }
 
@@ -215,8 +215,12 @@ impl Page {
             None => ("Changing", "Wait until it says what the room is."),
         };
         self.sign.set_icon_name(Some(match look { "active" | "recording" => "media-record-symbolic", "away" => "dialog-warning-symbolic", "recess" => "media-playback-pause-symbolic", "closed" => "changes-prevent-symbolic", "changing" => "content-loading-symbolic", "practice" => "applications-games-symbolic", _ => "media-playback-stop-symbolic" }));
-        self.what.set_label(&if practice { fill("Practice: {}", &[&t(what)]) } else { t(what) }); self.more.set_label(&t(more));
-        self.watching.set_label(&s["server"]["watching"].as_u64().filter(|_| server["connected"] == true).map_or(String::new(), |n| fill("{} watching", &[&n])));
+        self.what.set_label(&if practice { fill("Practice: {}", &[&t(what)]) } else { t(what) }); 
+        // A meeting that has a time: when, and whether that has passed.
+        let at = m["at"].as_i64().filter(|_| wanted == "idle" && !practice);
+        let late = at.is_some_and(|at| glib::DateTime::now_utc().is_ok_and(|n| n.to_unix() * 1000 > at));
+        self.more.set_label(&match at.and_then(crate::at_today) { Some(at) if late => fill("It was to begin at {}. Nothing is sent or recorded yet.", &[&at]), Some(at) => fill("Planned for {}. Nothing is sent or recorded yet.", &[&at]), None => t(more) });
+        self.watching.set_label(&s["server"]["watching"].as_u64().filter(|_| server["connected"] == true && wanted != "idle").map_or(String::new(), |n| fill("{} watching", &[&n])));
 
         for (b, (to, name)) in self.go.iter().zip(GO) {
             let here = wanted == to;

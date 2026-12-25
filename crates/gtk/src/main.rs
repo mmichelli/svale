@@ -150,3 +150,26 @@ fn main() -> glib::ExitCode {
     app.connect_activate(move |a| if let Some(w) = a.active_window() { w.present() } else { build(a, dir.clone()) });
     app.run_with_args::<&str>(&[])
 }
+
+/// A time as it is said here, from milliseconds since 1970.
+fn local(ms: i64) -> Option<glib::DateTime> { glib::DateTime::from_unix_local(ms / 1000).ok() }
+/// How many midnights there are until then.
+pub fn days_to(ms: i64) -> Option<i64> {
+    let midnight = |d: glib::DateTime| glib::DateTime::from_local(d.year(), d.month(), d.day_of_month(), 0, 0, 0.0).ok().map(|d| d.to_unix());
+    // A day may be an hour longer or shorter.
+    Some((midnight(local(ms)?)? - midnight(glib::DateTime::now_local().ok()?)? + 12 * 3600).div_euclid(24 * 3600))
+}
+/// Hours and minutes of a time that is today.
+pub fn at_today(ms: i64) -> Option<String> { local(ms).filter(|_| days_to(ms) == Some(0)).and_then(|d| Some(d.format("%H:%M").ok()?.into())) }
+/// "Today at 18:00", or "Thursday 14 January at 18:00".
+pub fn when(ms: i64) -> String {
+    let Some(d) = local(ms) else { return String::new() };
+    let time = d.format("%H:%M").unwrap_or_default();
+    match days_to(ms) {
+        Some(0) => fill("Today at {}", &[&time]),
+        Some(1) => fill("Tomorrow at {}", &[&time]),
+        _ => fill("{} {} {} at {}", &[&t(DAYS[(d.day_of_week() as usize + 6) % 7]), &d.day_of_month(), &t(MONTHS[(d.month() as usize + 11) % 12]), &time]),
+    }
+}
+const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

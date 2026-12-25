@@ -13,6 +13,13 @@ const PAST_MS: u64 = 30 * 24 * 3600 * 1000;
 const LAST_MS: u64 = 4_102_444_800_000;
 
 fn told(p: &Plan) -> Value { json!({"id": p.id, "title": p.title, "at": p.at, "room": p.room, "agenda": p.agenda, "cancelled": p.cancelled, "meeting": p.meeting}) }
+/// How many of the next meetings a chamber is told of.
+const NEXT: usize = 8;
+/// What the clerk in the chamber can choose from.
+pub fn next(app: &Shared, p: &Place) -> rusqlite::Result<Vec<svale_core::link::Plan>> {
+    let all = app.db.plans(p.id, now().saturating_sub(LATE_MS))?;
+    Ok(all.into_iter().filter(|p| p.meeting.is_none() && !p.cancelled).take(NEXT).map(|p| svale_core::link::Plan { id: p.id, title: p.title, at: p.at, room: p.room, agenda: p.agenda, words: p.words }).collect())
+}
 /// Those that have not begun.
 fn coming(app: &Shared, p: &Place) -> Result<Vec<Plan>, Refuse> { Ok(app.db.plans(p.id, now().saturating_sub(LATE_MS))?.into_iter().filter(|p| p.meeting.is_none()).collect()) }
 

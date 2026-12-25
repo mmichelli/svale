@@ -2,7 +2,7 @@
 use crate::{door::Knock, helper::Helper, store::{write_whole, Item, Meeting, Recording, Store}, uplink::{self, Address, Heard, Uplink}, visca};
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, sync::mpsc, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
-use svale_core::{captions::{pause_mark, Segment}, director::{Director, Shot}, engine, hearing::{self, Words}, link::{FromChamber, FromServer}, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
+use svale_core::{captions::{pause_mark, Segment}, director::{Director, Shot}, engine, hearing::{self, Words}, link::{FromChamber, FromServer, Plan}, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
 
 pub enum Msg { Door(Knock), Media(u32, Option<media::Event>), Engine(u32, Option<engine::Event>), Camera(String, Result<(), String>), Server(u32, Heard), Sent(String, String, Result<(), String>) }
 
@@ -19,6 +19,8 @@ const HELD: usize = 10 * 60 * 100;
 const LINES: usize = 200;
 /// Louder than this is sound from the room, and not only the noise of an open line, in dBFS.
 const SOUND: f64 = -55.0;
+/// A planned meeting can still be chosen this long after it should have begun.
+const LATE_MS: u64 = 6 * 3600 * 1000;
 /// How long after it was last heard the sound still counts as working.
 const HEARD: Duration = Duration::from_secs(60);
 /// A recording the server has is kept here this long as well, if there is room.
@@ -49,7 +51,7 @@ pub struct Station {
     /// Sound given to the engine and not yet answered for, and the pieces it is to answer.
     held: VecDeque<engine::Do>, pieces: VecDeque<(u64, u64)>, answered_to: u64, spoke: Vec<(u64, String)>,
     director: Director, cameras: BTreeMap<String, bool>, mic: bool, visca_no: u32,
-    trouble: BTreeMap<&'static str, String>, sound_at: Instant, loud_at: Option<Instant>, sounds: bool, quiet: bool, server_up: bool, relay: Relay, older: Vec<Meeting>, behind: u64, dirty: bool, begun: Instant, quit: bool,
+    trouble: BTreeMap<&'static str, String>, sound_at: Instant, loud_at: Option<Instant>, sounds: bool, quiet: bool, server_up: bool, relay: Relay, older: Vec<Meeting>, plans: Vec<Plan>, behind: u64, dirty: bool, begun: Instant, quit: bool,
 }
 
 fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }
@@ -70,6 +72,7 @@ fn beside(name: &str) -> PathBuf {
 impl Station {
     pub fn new(dir: PathBuf, profile: Option<PathBuf>, engine_cmd: Option<String>, tx: mpsc::Sender<Msg>) -> Station {
         let store = Store { dir: dir.clone() };
+        let plans = store.plans();
         let boot = boot();
         // A meeting that had not ended goes on.
         let mut all = store.all();
@@ -83,7 +86,7 @@ impl Station {
         let mut s = Station { profile_dir: profile.unwrap_or_else(|| dir.join("profile")), store, profile: None, problems: Vec::new(), read_at: None, engine_cmd, tx, guests: BTreeMap::new(), meeting, rules, lines, saying: String::new(),
             media: None, media_no: 0, media_fall: None, encoder: String::new(), engine: None, engine_no: 0, engine_fall: None, model: String::new(),
             held: VecDeque::new(), pieces: VecDeque::new(), answered_to: 0, spoke: Vec::new(), director: Director::default(), cameras: BTreeMap::new(), mic: false, visca_no: 0,
-            trouble: BTreeMap::new(), sound_at: Instant::now(), loud_at: None, sounds: false, quiet: false, server_up: false, relay: Relay::default(), older, behind: 0, dirty: true, begun: Instant::now(), quit: false };
+            trouble: BTreeMap::new(), sound_at: Instant::now(), loud_at: None, sounds: false, quiet: false, server_up: false, relay: Relay::default(), older, plans, behind: 0, dirty: true, begun: Instant::now(), quit: false };
         s.read_profile();
         if let Some(to) = Address::read(&dir) { s.connect(to) }
         s
@@ -133,10 +136,12 @@ impl Station {
             "new" => {
                 if self.meeting.as_ref().is_some_and(|m| !m.ended()) { return Err("A meeting is already under way. End it first.".into()) }
                 if self.profile.is_none() { return Err("The profile has to be put right first.".into()) }
-                let title = text("title");
-                if title.is_empty() { return Err("Give the meeting a name.".into()) }
-                let words = words(&v["words"])?;
-                self.new_meeting(title, agenda(&v["agenda"]), words, v["practice"] == true)?;
+                let plan = match v["plan"].as_i64() { None => None, Some(id) => Some(self.plans.iter().find(|p| p.id == id).ok_or("That meeting is not in the timetable any more.")?.clone()) };
+                // What is not said is as it was planned.
+                let title = Some(text("title")).filter(|t| !t.is_empty()).or_else(|| Some(plan.as_ref()?.title.clone())).ok_or("Give the meeting a name.")?;
+                let planned = |k: &str, of: fn(&Plan) -> &Vec<String>| if let (true, Some(p)) = (v[k].is_null(), &plan) { json!(of(p)) } else { v[k].clone() };
+                let words = words(&planned("words", |p| &p.words))?;
+                self.new_meeting(title, agenda(&planned("agenda", |p| &p.agenda)), words, v["practice"] == true, plan.map(|p| (p.id, p.at)))?;
             }
             "agenda" => {
                 if self.rules.want() == State::Closed && who == Who::Outside { return Err("Only the clerk in the room can do this during a closed session.".into()) }
@@ -192,6 +197,8 @@ impl Station {
                 if who != Who::Clerk { return Err("Only somebody at this computer can choose the server.".into()) }
                 let to = Address::new(&text("url"), &text("key"))?;
                 to.keep(&self.store.dir).map_err(|e| format!("The server's address can't be saved: {e}."))?;
+                // Another municipality has another timetable.
+                if self.relay.to.as_ref().is_some_and(|old| *old != to) { self.plans.clear(); let _ = self.store.keep_plans(&[]); }
                 self.connect(to);
             }
             "profile" => {
@@ -229,10 +236,10 @@ impl Station {
         Ok(Value::Null)
     }
 
-    fn new_meeting(&mut self, title: String, agenda: Vec<Item>, words: Vec<String>, practice: bool) -> Result<(), String> {
+    fn new_meeting(&mut self, title: String, agenda: Vec<Item>, words: Vec<String>, practice: bool, plan: Option<(i64, u64)>) -> Result<(), String> {
         self.rules = Rules::new(&boot());
         let began = now_ms();
-        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, words, since: Some(began), practice, recordings: Vec::new(), delivered: false };
+        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, words, since: Some(began), plan: plan.map(|p| p.0), at: plan.map(|p| p.1), practice, recordings: Vec::new(), delivered: false };
         self.store.save(&m)?;
         self.older.extend(self.meeting.replace(m));
         self.director = Director::default();
@@ -503,6 +510,10 @@ impl Station {
                 if !same && self.is_now(&meeting) { self.relay.stream = Some((meeting, to.clone())); self.stream_to(Some(to)) }
             }
             Heard::Said(FromServer::Viewers { count }) => self.relay.viewers = count,
+            Heard::Said(FromServer::Plans { plans }) => {
+                if let Err(e) = self.store.keep_plans(&plans) { eprintln!("svale-service: the timetable can't be kept: {e}") }
+                self.plans = plans;
+            }
             Heard::Said(FromServer::Ask { id, what }) => {
                 // Only what an outside system has a use for.
                 let r = match what["cmd"].as_str() { _ if self.meeting.as_ref().is_some_and(|m| m.practice) => Err("The chamber is practising.".into()), Some("go" | "agenda" | "item" | "preset") => self.asked(0, Who::Outside, &what), _ => Err("The chamber does not do that for others.".into()) };
@@ -653,15 +664,22 @@ impl Station {
         let m = self.meeting.as_ref();
         json!({
             "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item, "words": m.words, "practice": m.practice,
-                "files": m.recordings.len(), "to_send": m.to_send().count(), "since": m.since, "delivered": m.delivered, "folder": self.store.folder(&m.id), "ready": self.ready()})),
+                "files": m.recordings.len(), "to_send": m.to_send().count(), "since": m.since, "delivered": m.delivered, "folder": self.store.folder(&m.id), "ready": self.ready(), "plan": m.plan, "at": m.at})),
             "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
-            "quiet": self.quiet,
+            "quiet": self.quiet, "plans": self.coming(),
             "municipality": self.profile.as_ref().map(|p| &p.name), "problems": self.problems, "profile_folder": self.profile_dir,
             "seats": self.profile.as_ref().map(|p| p.seats.iter().map(|s| json!({"mic": s.mic_id, "name": s.speaker_name, "title": s.title_or_party})).collect::<Vec<_>>()),
             "speaking": self.director.speaking(), "cameras": self.cameras, "microphone": self.mic, "encoder": self.encoder, "model": self.model, "behind_ms": self.behind,
             "server": {"url": self.relay.to.as_ref().map(|t| &t.url), "connected": self.relay.up, "why": self.relay.why, "up": self.server_up, "watching": self.relay.viewers}, "trouble": self.trouble.values().collect::<Vec<_>>(),
             "lines": self.lines[self.lines.len().saturating_sub(200)..], "line_count": self.lines.len(), "saying": self.saying,
         })
+    }
+
+    /// The planned meetings that can be chosen now.  The server may be away, so what has been held here is left out here too.
+    fn coming(&self) -> Vec<&Plan> {
+        if self.meeting.as_ref().is_some_and(|m| !m.ended()) { return Vec::new() }
+        let held = |p: &Plan| self.meeting.iter().chain(&self.older).any(|m| m.plan == Some(p.id) && !m.recordings.is_empty());
+        self.plans.iter().filter(|p| p.at + LATE_MS > now_ms() && !held(p)).collect()
     }
 
     /// Before a meeting begins: whether its picture, sound, captions and server really work.

@@ -43,12 +43,18 @@ async fn talk(app: Shared, place: Place, ws: WebSocket) {
     app.chambers.lock().unwrap().insert(place.id, OnLine { tx: tx.clone(), no });
     let mut beat = tokio::time::interval(Duration::from_secs(10));
     let mut heard = tokio::time::Instant::now();
+    let mut planned = None;
     loop {
         tokio::select! {
             m = rx.recv() => { let Some(m) = m else { break }; if out.send(Message::text(serde_json::to_string(&m).unwrap_or_default())).await.is_err() { break } }
             _ = beat.tick() => {
                 if heard.elapsed() > Duration::from_secs(35) || app.chambers.lock().unwrap().get(&place.id).is_none_or(|c| c.no != no) { break }
                 let _ = tx.try_send(FromServer::Viewers { count: watching(&app, &place) });
+                // Looked up each time, and told when it is another: nothing that changes it has to think of the chamber.
+                match crate::timetable::next(&app, &place) {
+                    Ok(plans) => if planned.as_ref() != Some(&plans) && tx.try_send(FromServer::Plans { plans: plans.clone() }).is_ok() { planned = Some(plans) },
+                    Err(e) => eprintln!("svale-relay: {}: {e}", place.slug),
+                }
                 if out.send(Message::Ping(Bytes::new())).await.is_err() { break }
             }
             m = from.next() => {
