@@ -1,4 +1,4 @@
-import { $, begin, clock, day, el, get, icon, item, marked, near, share, t, when } from "/web/common.js";
+import { $, begin, clock, day, el, get, item, marked, near, share, t, when } from "/web/common.js";
 const slug = location.pathname.slice(1), form = $(".find"), input = $("#q");
 const planned = +new URLSearchParams(location.search).get("plan"); let plans = [], archive = true;
 let all, hits, q = new URLSearchParams(location.search).get("q") ?? "";
@@ -7,9 +7,9 @@ const state = m => m.state === "active" ? el("span", { class: "onair" }, t("live
 const full = ms => day(ms, { day: "numeric", month: "long", year: "numeric" });
 const toCase = (m, c, inside) => c.at_ms == null ? el("span", {}, ...inside) : el("a", { href: `/m/${m.id}?sak=${c.n}` }, ...inside);
 const say = x => { const done = $("#shared"); if (!done) return; done.textContent = x; setTimeout(() => done.textContent = "", 4000); };
-const calendar = (p, more) => el("a", { ...more, href: `/api/${slug}/plans/${p.id}/mote.ics`, "aria-label": `${t("to_calendar")}: ${p.title}, ${when(p.at)}` }, more.class.includes("do") ? icon("calendar") : null, t("to_calendar"));
-const pass = (p, more) => el("button", { ...more, "aria-label": `${t("share")}: ${p.title}, ${when(p.at)}`, onclick: () => share(`/p/${p.id}`, `${p.title}, ${when(p.at)}`, say) }, more.class.includes("do") ? icon("share") : null, t("share"));
-const items = (titles, now) => titles.length ? el("ol", { class: "list", "aria-label": t("cases") }, ...titles.map((x, n) => el("li", { class: n + 1 === now && "here", "aria-current": n + 1 === now && "true" }, el("i", {}, n + 1), el("span", {}, x)))) : null;
+const calendar = (p, more) => el("a", { ...more, href: `/api/${slug}/plans/${p.id}/mote.ics`, "aria-label": `${t("to_calendar")}: ${p.title}, ${when(p.at)}` }, t("to_calendar"));
+const pass = (p, more) => el("button", { ...more, "aria-label": `${t("share")}: ${p.title}, ${when(p.at)}`, onclick: () => share(`/p/${p.id}`, `${p.title}, ${when(p.at)}`, say) }, t("share"));
+const items = (titles, now) => titles.length ? el("ol", { class: "cases plain", "aria-label": t("cases") }, ...titles.map((x, n) => el("li", { class: n + 1 === now && "here", "aria-current": n + 1 === now && "true" }, el("span", {}, item(n + 1, x))))) : null;
 /** The one meeting at the top: what a link asked for, or what is on, or what comes next. */
 function first() {
   const on = all?.find(m => ["active", "recess", "closed"].includes(m.state)), asked = plans.find(p => p.id === planned);
@@ -34,15 +34,16 @@ function drawNow({ m, p }) {
   const box = $("#now"), shown = !q && (m || p), live = shown && m?.state === "active" && !navigator.connection?.saveData && !document.documentElement.classList.contains("embed"); box.hidden = !shown;
   if (!live && peek) { peek.stop(); peek = null; }
   if (!shown) { box.replaceChildren(); return; }
-  const about = m ? el("div", {}, m.state === "active" ? el("p", { class: "onair" }, t("live")) : el("p", { class: "kind" }, t(`stand_${m.state}`)), el("h2", {}, el("a", { href: `/m/${m.id}` }, m.title)), m.item ? el("p", {}, item(m.item, m.agenda[m.item - 1]?.title ?? "")) : null, el("div", { class: "share" }, el("a", { class: "do", href: `/m/${m.id}` }, icon("play"), t("watch"))))
-    : el("div", { id: `plan-${p.id}` }, el("p", { class: p.cancelled ? "cancelled" : "kind" }, t(p.cancelled ? "cancelled" : p.id === planned ? "planned" : "next")), el("h2", {}, p.title), el("p", {}, el("time", { datetime: new Date(p.at).toISOString() }, near(p.at))), p.room ? el("p", {}, p.room) : null, el("div", { class: "share" }, p.cancelled ? null : calendar(p, { class: "do" }), pass(p, { class: "do quiet" }), el("span", { role: "status" })));
+  box.classList.toggle("block", !!live);
+  const about = m ? el("div", {}, el("h2", {}, el("a", { href: `/m/${m.id}` }, m.title)), m.state === "active" ? el("p", { class: "onair" }, t("live")) : el("p", {}, t(`stand_${m.state}`)), m.item ? el("p", {}, item(m.item, m.agenda[m.item - 1]?.title ?? "")) : null, el("div", { class: "share" }, el("a", { class: "do", href: `/m/${m.id}` }, t("watch"))))
+    : el("div", { id: `plan-${p.id}` }, el("h2", {}, p.title), p.cancelled ? el("p", { class: "cancelled" }, t("cancelled")) : null, el("p", {}, el("time", { datetime: new Date(p.at).toISOString() }, near(p.at)), p.room ? el("span", {}, `, ${p.room}`) : null), el("div", { class: "share" }, p.cancelled ? null : calendar(p, { class: "do" }), pass(p, { class: "do quiet" }), el("span", { role: "status" })));
   const old = box.firstElementChild, beside = live ? look_in(m.id) : items(m ? m.agenda.map(c => c.title) : p.agenda, m?.item);
   // The picture stays where it is while the words around it change: one that is moved stops.
   if (live && beside.parentNode === box) old.replaceWith(about); else box.replaceChildren(...[about, beside].filter(Boolean));
 }
 function drawComing(top) {
   const rest = plans.filter(p => p !== top), box = $("#coming"); box.hidden = !!q || !plans.length; if (box.hidden) return;
-  box.replaceChildren(...(rest.length ? [el("h2", {}, t("coming")), el("ul", { class: "next" }, ...rest.map(p => el("li", { class: p.cancelled && "off" }, el("time", { datetime: new Date(p.at).toISOString() }, near(p.at)), el("h3", {}, p.title), p.cancelled ? el("p", { class: "cancelled" }, t("cancelled")) : null, p.room ? el("p", { class: "quiet" }, p.room) : null,
+  box.replaceChildren(...(rest.length ? [el("h2", {}, t("coming")), el("ul", { class: "next" }, ...rest.map(p => el("li", { class: p.cancelled && "off" }, el("h3", {}, p.title), p.cancelled ? el("p", { class: "cancelled" }, t("cancelled")) : null, el("p", {}, el("time", { datetime: new Date(p.at).toISOString() }, near(p.at))), p.room ? el("p", {}, p.room) : null,
       p.agenda.length ? el("details", {}, el("summary", {}, t("all_items")), el("ol", {}, ...p.agenda.map(i => el("li", {}, i)))) : null, el("div", { class: "share" }, p.cancelled ? null : calendar(p, { class: "plainly" }), pass(p, { class: "plainly" })))))] : []),
     el("div", { class: "share" }, el("a", { href: `webcal://${location.host}/api/${slug}/moter.ics` }, t("subscribe")), el("button", { class: "plainly", onclick: () => share(`/${slug}`, document.title, say) }, t("share_all")), el("span", { id: "shared", role: "status" })));
 }
@@ -68,7 +69,7 @@ function draw() {
     const y = day(m.began, { year: "numeric" });
     if (y !== year) { year = y; list = el("ul", { class: "meetings" }); out.append(el("h2", { class: "year" }, y), list); }
     const s = state(m), few = m.agenda.slice(0, 6), more = m.agenda.length - few.length;
-    list.append(el("li", {}, el("time", { datetime: new Date(m.began).toISOString() }, day(m.began)), el("div", {}, el("h3", {}, el("a", { href: `/m/${m.id}` }, m.title)), s ? el("p", { class: "quiet" }, s) : null, few.length ? el("ul", { class: "few" }, ...few.map(c => el("li", {}, toCase(m, c, [c.title]))), more > 0 ? el("li", {}, el("a", { href: `/m/${m.id}` }, t("more", { n: more }))) : null) : null)));
+    list.append(el("li", {}, el("time", { datetime: new Date(m.began).toISOString() }, day(m.began)), el("div", {}, el("h3", {}, el("a", { href: `/m/${m.id}` }, m.title)), s ? el("p", {}, s) : null, few.length ? el("ul", { class: "few" }, ...few.map(c => el("li", {}, toCase(m, c, [c.title]))), more > 0 ? el("li", {}, el("a", { href: `/m/${m.id}` }, t("more", { n: more }))) : null) : null)));
   }
 }
 async function load() { try { const [a, p] = await Promise.all([get(`/api/${slug}/meetings`), get(`/api/${slug}/plans`)]); all = a.meetings; archive = a.archive; plans = p.plans; draw(); $("#trouble").textContent = ""; } catch { $("#trouble").textContent = t("away"); } }

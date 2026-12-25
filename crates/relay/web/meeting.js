@@ -1,5 +1,4 @@
 import { $, begin, clock, day, el, get, item, look, marked, near, share, t } from "/web/common.js";
-import { wire } from "/web/wire.js";
 const id = location.pathname.split("/")[2], ask = new URLSearchParams(location.search), video = $("video"), find = $("#in");
 let over = false;
 let m, live, hls, said = "", follow = false, away = false;
@@ -7,7 +6,6 @@ find.value = ask.get("q") ?? "";
 
 // ---- the recording ----
 const caseAt = ms => m.agenda.findLast(c => c.at_ms != null && c.at_ms <= ms);
-const line = wire($(".wire"), ms => { video.currentTime = ms / 1000; video.play().catch(() => {}); });
 const hitsNow = () => { const q = find.value.trim().toLowerCase(); return q ? m.lines.filter(l => l.text.toLowerCase().includes(q) || l.speaker.toLowerCase().includes(q)) : []; };
 function drawRecorded() {
   const list = $(".said"); let who = null, text; list.replaceChildren();
@@ -21,9 +19,8 @@ function drawRecorded() {
   if (only && !only.size) list.append(el("p", {}, t("no_hits", { q })));
   const note = $(".note"); note.textContent = m.captions_checked ? t("checked") : t("machine");
   $(".cases").replaceChildren(...m.agenda.map(c => { const at = c.at_ms; return el("li", { "data-n": c.n }, at == null ? el("span", {}, el("i", {}, t("not_timed")), el("b", {}, c.title)) : el("a", { href: `?sak=${c.n}`, onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); history.replaceState(null, "", `?sak=${c.n}`); go(at); } }, el("time", {}, clock(at)), el("b", {}, c.title))); }));
-  $("#text").href = m.captions; drawWire();
+  $("#text").href = m.captions;
 }
-const drawWire = () => { if (m?.video) line.draw(m.length_ms, m.agenda.filter(c => c.at_ms != null), hitsNow().map(l => l.start_ms)); };
 function go(ms) { video.currentTime = ms / 1000 + .01; video.play().catch(() => {}); }
 /** In an agenda longer than its room the present item is brought into the middle, once for each change. */
 let inSight = "";
@@ -34,7 +31,7 @@ function keepInSight() {
 }
 function here() {
   if (!m?.video) return;
-  const ms = video.currentTime * 1000, c = caseAt(ms); line.at(ms, c?.n);
+  const ms = video.currentTime * 1000, c = caseAt(ms);
   for (const li of document.querySelectorAll(".cases li")) { li.classList.toggle("here", +li.dataset.n === c?.n); +li.dataset.n === c?.n ? li.setAttribute("aria-current", "true") : li.removeAttribute("aria-current"); }
   keepInSight();
   let now; for (const b of document.querySelectorAll(".said a")) { if (+b.dataset.at <= ms) now = b; else break; }
@@ -42,7 +39,7 @@ function here() {
   old?.classList.remove("here"); now?.classList.add("here");
   if (now && follow) now.scrollIntoView({ block: "center" });
 }
-video.addEventListener("timeupdate", here); video.addEventListener("seeked", here); new ResizeObserver(() => { drawWire(); here(); }).observe($(".wire"));
+video.addEventListener("timeupdate", here); video.addEventListener("seeked", here);
 $("#follow").addEventListener("click", () => { follow = !follow; $("#follow").setAttribute("aria-pressed", follow); if (follow) $(".said .here")?.scrollIntoView({ block: "center" }); });
 // While one reads further down the picture goes along, small, if it has been started.
 new IntersectionObserver(([e]) => $(".player").classList.toggle("away", !e.isIntersecting && !video.hidden && video.played.length > 0)).observe($(".player"));
@@ -72,7 +69,7 @@ $("form", tips).addEventListener("submit", async e => {
 $("#share").addEventListener("click", () => share(`/m/${id}`, document.title, x => { $("#shared").textContent = x; setTimeout(() => $("#shared").textContent = "", 4000); }));
 
 function showRecorded() {
-  stop(); $("#live").hidden = true; $(".tools").hidden = $(".words").hidden = $("#line").hidden = false; stand(null);
+  stop(); $("#live").hidden = true; $(".tools").hidden = $(".words").hidden = false; stand(null);
   if (video.dataset.src !== m.video) {
     const at = video.dataset.src ? video.currentTime : null; video.dataset.src = m.video; video.src = m.video; video.replaceChildren(el("track", { kind: "captions", srclang: "no", label: t("line_text"), src: m.captions }));
     const c = m.agenda.find(c => c.n === +ask.get("sak")), to = at ?? (c?.at_ms != null ? c.at_ms / 1000 : +ask.get("t") || 0);
@@ -114,9 +111,10 @@ function unstick() {
 /** What the meeting deals with, beside the video for as long as nothing is recorded. */
 let listed = "";
 function drawAgenda() {
-  const { agenda, item, began } = m.now, key = JSON.stringify([agenda, item, document.documentElement.lang]); if (key === listed) return; listed = key;
+  const { agenda, item: item_, began } = m.now, key = JSON.stringify([agenda, item_, document.documentElement.lang]); if (key === listed) return; listed = key;
   $("#agenda").hidden = !agenda.length;
-  $(".cases").replaceChildren(...agenda.map((c, n) => el("li", { class: n + 1 === item && "here", "aria-current": n + 1 === item && "true" }, el("span", {}, c.at_ms == null ? el("i", {}, n + 1) : el("time", {}, day(began + c.at_ms, { hour: "2-digit", minute: "2-digit" })), el("b", {}, c.title)))));
+  const timed = agenda.some(c => c.at_ms != null); $(".cases").classList.toggle("plain", !timed);
+  $(".cases").replaceChildren(...agenda.map((c, n) => el("li", { class: n + 1 === item_ && "here", "aria-current": n + 1 === item_ && "true" }, el("span", {}, !timed ? null : c.at_ms == null ? el("i", {}) : el("time", {}, day(began + c.at_ms, { hour: "2-digit", minute: "2-digit" })), el("b", {}, timed ? c.title : item(n + 1, c.title))))));
   inSight = "";
 }
 function drawLive() {

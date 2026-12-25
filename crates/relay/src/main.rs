@@ -49,7 +49,7 @@ pub fn router(app: Shared) -> Router {
         .route("/", get(pages::front))
         .route("/{slug}", get(pages::archive))
         .route("/m/{id}", get(pages::meeting))
-        .route("/admin", get(pages::admin))
+        .route("/admin", get(pages::admin)).route("/design", get(pages::design))
         .route("/rett", get(pages::before))
         .route("/web/{name}", get(pages::file))
         .route("/healthz", get(public::health))

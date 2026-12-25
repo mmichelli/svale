@@ -26,7 +26,6 @@ export const when = ms => t("when", { d: day(ms, { weekday: "long", day: "numeri
 export const near = ms => { const d = x => day(x, { year: "numeric", month: "2-digit", day: "2-digit" }), h = day(ms, { hour: "2-digit", minute: "2-digit" }); return d(ms) === d(Date.now()) ? t("today", { t: h }) : d(ms) === d(Date.now() + 864e5) ? t("tomorrow", { t: h }) : when(ms); };
 /** An item by its number, unless its name has one already. */
 export const item = (n, title) => /^(sak|item)\b/i.test(title) ? title : t("on_item", { n, title });
-export function icon(name) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true"); u.setAttribute("href", `/web/icons.svg#${name}`); s.append(u); return s; }
 /** Hand a link on, by the telephone's own way or the clipboard.  `say` is told how it went. */
 export async function share(url, title, say) {
   const u = new URL(url, location.href).href;
@@ -52,7 +51,6 @@ export function begin(draw) {
 function words() {
   document.documentElement.lang = tongue;
   $(".tongues select").setAttribute("aria-label", t("language"));
-  for (const e of document.querySelectorAll("[data-p]")) e.placeholder = t(e.dataset.p);
   const about = $("#about"); if (about) about.textContent = look.about?.[tongue] ?? look.about?.nb ?? "";
   for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
 }

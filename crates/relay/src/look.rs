@@ -60,7 +60,7 @@ impl Look {
         let mut out = String::new();
         if let Some(c) = instead.or_else(|| self.colour.as_deref().and_then(rgb)) {
             let (l, d) = (light(c), dark(c));
-            out += &format!(":root {{ --brand: {}; --head: {}; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), hex(l.back), l.vars(), d.vars());
+            out += &format!(":root {{ --brand: {}; --band: {}; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), hex(l.back), l.vars(), d.vars());
         }
         out + &self.css
     }
@@ -68,12 +68,12 @@ impl Look {
 
 // ---- colours ----
 
-/// The page and the quieter text in `app.css`, by day and by night.
+/// The page and the quieter text in `tokens.css`, by day and by night.
 const DAY: (Rgb, Rgb) = (WHITE, [76.0, 90.0, 110.0]);
 const NIGHT: (Rgb, Rgb) = ([17.0, 24.0, 39.0], [174.0, 187.0, 203.0]);
 
 struct Shades { back: Rgb, on_back: Rgb, sky: Rgb }
-impl Shades { fn vars(&self) -> String { format!("--back: {0}; --link: {0}; --on-back: {1}; --sky: {2};", hex(self.back), hex(self.on_back), hex(self.sky)) } }
+impl Shades { fn vars(&self) -> String { format!("--fill: {0}; --link: {0}; --on-fill: {1}; --tint: {2};", hex(self.back), hex(self.on_back), hex(self.sky)) } }
 fn shades(c: Rgb, (page, soft): (Rgb, Rgb), towards: Rgb) -> Shades {
     let sky = (0..=20).map(|n| mix(c, page, 0.8 + f64::from(n) / 100.0)).find(|s| contrast(*s, soft) >= 4.6).unwrap_or(page);
     Shades { back: until_seen(c, towards, &[page, sky]), on_back: page, sky }

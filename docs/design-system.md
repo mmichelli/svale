@@ -58,44 +58,106 @@ larger or smaller, and the computer's own text size is followed.
   and Enter means no.
 - A button that can do nothing now is dimmed, not gone: the others keep their places.
 
-## No ornament
+## Never
 
-Nothing is there only to look designed. No coloured line along the side, top or
-bottom of something to mark it, no stripes, gradients, glows or glass, no labels
-in capitals over a heading, no arrows after a link. What is chosen, or is now, is
-filled with one plain colour and set in bold. A thin line may part the rows of a
-list.
+What everybody's pages are filled with, and which tells nobody anything:
+
+- a label over a heading, a badge beside it, help under it that it does not need;
+- a coloured line along an edge, a box round what space already sets apart, a line
+  between things except where the eye must follow a row across;
+- a pill or a dot that says how something stands: it is said in words;
+- an icon beside a word that says the same;
+- round corners on what cannot be pressed;
+- shadows, gradients, glows, glass, and what moves by itself;
+- a dark ground for its own sake;
+- grey or small words that matter;
+- a number on something that has one of its own;
+- capitals for a whole word, centred text, and words that sell.
+
+A list like this does not make a page good. The question for each thing on a page
+is whether anybody would miss it.
+
+The clerk's window has its floating bar from the sister apps, with a shadow, since
+it lies over what can be scrolled.
 
 ## The pages
 
-The typeface is Schibsted Grotesk, in the web folder with its licence, with the
-Sami letters. Text is 400, what can be pressed 500 or 600, headings 600 to 750.
-Sizes go from 15 px for what is said in passing, by 17 for text, 19 for what was
-said in a meeting and 24 for a heading, to the name of the next meeting.
+All values are in `crates/relay/web/tokens.css`, all parts in `parts.css`, and
+`pages.css` only says where parts stand. They are sent as one file, `app.css`.
+**`/design` on any server shows every value and every part**, with the same styles
+as the pages. A test in `pages.rs` refuses a size, a space or a colour that is not
+in `tokens.css`; `tests/pages.mjs` checks that every part can be used by everybody.
 
-The municipality's colour is the band at the top and the button that matters,
-the same by day and by night. The bird is cut out with a white edge; a logo of
-one's own stands on white. The rust of the throat means on air, or that
-something is late or cancelled.
+### Type on the pages
 
-*The first page* opens with one meeting on the dark stage: the one that is on,
-with its picture, or the next, with its agenda. Under it is search, what has
-been, and at the side what comes.
+Schibsted Grotesk, in the web folder with its licence and the Sami letters. The
+same steps of 1.2 as in the window, from 18 px, since a page is read at more
+distance and by more people. Weight, size and lead are one value and never set apart.
 
-*A meeting* has the picture and the agenda side by side on the same stage,
-before, during and afterwards. What was said reads as minutes under it: who and
-when in the margin, the text in one column of at most 38rem. The picture goes
-along, small, while one reads. During the meeting the newest line is large and
-on top. On a phone the agenda gives way, so that the captions are near the picture.
+| | Large | Phone | Lead | Weight | |
+|---|---|---|---|---|---|
+| `title` | 45 | 31 | 1.1 | 700 | a page or a meeting; one on each page |
+| `caption` | 31 | 26 | 1.3 | 400 | what is said now |
+| `heading` | 26 | 22 | 1.2 | 700 | over a section |
+| `said` | 22 | 18 | 1.5 | 400 | what was said |
+| `name` | 18 | 18 | 1.3 | 700 | one thing in a list, a speaker |
+| `label` | 18 | 18 | 1.3 | 500 | what can be pressed, a field's name |
+| `text` | 18 | 18 | 1.55 | 400 | the rest |
+| `item` | 18 | 18 | 1.35 | 400 | agenda items |
+| `small` | 15 | 15 | 1.4 | 400 | what helps, and could be done without |
+
+No line of text is wider than 34 em, which is about 65 letters. Figures are as wide
+as they are: this typeface's equally wide ones tear dates apart.
+
+### Space
+
+How far apart two things are says how much they have to do with each other.
+
+| | Large | Phone | Between |
+|---|---|---|---|
+| `joined` | 4 | 4 | a name and the line that belongs to it |
+| `close` | 8 | 8 | a label and its field, one button and the next |
+| `inside` | 12 | 12 | the edge of a thing and what is in it |
+| `apart` | 16 | 16 | one of a kind and the next, a heading and what it heads |
+| `group` | 24 | 24 | one question or row and the next |
+| `part` | 32 | 24 | columns, parts of one section |
+| `section` | 48 | 36 | what came before and a heading |
+| `page-end` | 72 | 48 | what came before and something else altogether |
+
+1. The space inside a thing is less than the space round it.
+2. A heading has three times as much over it as under it.
+3. A part has no margin of its own. The place it stands in sets the gap.
+4. On a phone only the large ones shrink. What is near stays as near.
+
+### Shape and colour
+
+Round corners, always 4 px, mean *this can be pressed or written in*. All else is
+square. What is now, and the likely next thing, are filled. One button in each part
+is filled. A thing on air, or late, is filled in the throat's rust.
+
+Colours are named by what they are for: `page`, `ink`, `soft`, `line`, `edge`,
+`fill`, `link`, `tint`, `mark`, `warn`, `air`, `band`. The municipality chooses one,
+and `look.rs` works out the others. `.block` puts the same parts on that colour by
+giving the names other values. It is the band at the top of every page, and reaches
+down behind a meeting's picture and nothing else. The bird is cut out with a white
+edge; a logo of one's own stands on white.
+
+### What stands where
+
+*The first page* opens with one meeting: the one that is on, with its picture, or
+the next, with its agenda. Then search, what has been, and at the side what comes.
+
+*A meeting* has the picture and the agenda side by side, before, during and
+afterwards. What was said reads as minutes under it, and the picture goes along,
+small, while one reads. During the meeting the newest line is large and on top. On a
+phone the agenda gives way, so that the captions are near the picture.
 
 *The clerk's page* opens with what waits for somebody. Lists are rows with one
-action each. The transcript reads as text, and a name or a line is a field where
-one presses. What is seldom needed is folded away. A colour or a logo is seen in
-the public's own page before it is used. The same colour is behind the speaker's
-name and the words of a pause in the video, unless the room's profile has
-pictures of its own.
-
-Icons are lines, in `icons.svg`, and only on what can be pressed or is done.
+action each. The transcript reads as text, and a name or a line is a field where one
+presses. What is seldom needed is folded away. A colour or a logo is seen in the
+public's own page before it is used. The same colour is behind the speaker's name
+and the words of a pause in the video, unless the room's profile has pictures of its
+own. Those words are still set in the computer's own typeface.
 
 ## Room
 
