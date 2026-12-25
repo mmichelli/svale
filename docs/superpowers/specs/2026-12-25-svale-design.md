@@ -300,7 +300,7 @@ the network. `svale-service` therefore comes with the Linux window, in step 5. *
   chamber's connection. Signed JSON webhooks go out for `meeting.started`,
   `meeting.paused`, `meeting.resumed`, `transcript.segment`, `meeting.archived`.
 - **Stream**: one encrypted SRT stream in per meeting, low-latency HLS out (two-second
-  segments, three to six seconds behind). The packaging runs in a helper process per live
+  segments in half-second parts, three to six seconds behind). The packaging runs in a helper process per live
   meeting, on GStreamer like the chamber's. **(call)** Transcript segments arrive on the
   chamber's connection with stream times and become a WebVTT playlist on the same
   timeline, with `[RECESS]` during a recess. A cue is placed at the stream time the words
@@ -319,7 +319,8 @@ the network. `svale-service` therefore comes with the Linux window, in step 5. *
   a language model behind one configurable client; `require_clerk_approval` holds
   publication until the clerk has said yes, in the Server view of the window or through
   the API **(call)**; the bundle goes to S3-compatible storage.
-- **Kept in** Postgres, since the old server's data is there. **(call)**
+- **Kept in** SQLite, inside the one program: nothing else to install, update or look after
+  for years, and a backup is a file. The old server's meetings can be read in once. **(call)**
 
 ### Order of the work
 
@@ -395,7 +396,7 @@ meetings may not be transmitted or recorded. Nothing is.
 7. Norwegian first with English beside it; Elg's look and `look.json`.
 8. Closing the window does not stop a running meeting.
 9. The server packages HLS in a GStreamer helper per live meeting, and keeps its data in
-   Postgres.
+   SQLite.
 10. The order of the work, Linux before Mac before Windows, chamber before server.
 11. Code and documents in English, as in Elg. No licence is set until the owner names one.
 12. In a closed session the SRT stream stops and the server shows the slate; nothing is

@@ -18,6 +18,8 @@ pub struct Setup {
     #[serde(default)] pub closed: Option<PathBuf>,
     #[serde(default)] pub server: Option<Server>,
     #[serde(default = "bitrate")] pub kbit: u32,
+    /// The meeting's time when this helper starts; every time it gives counts from the meeting's beginning.
+    #[serde(default)] pub base_ms: u64,
 }
 fn bitrate() -> u32 { 3000 }
 

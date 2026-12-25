@@ -31,6 +31,8 @@ pub struct Command { pub n: u64, pub mode: Mode }
 pub enum Asked {
     /// Tell the media helper this, once `Station::kept` is on disk.
     Tell(Command),
+    /// It counts, and the media helper is told when it is back (`media_back`).
+    Later,
     /// The clerk is shown that somebody wants the room on air.
     Offered,
 }
@@ -38,8 +40,6 @@ pub enum Asked {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
     NotFrom(State, State),
-    /// The media helper is not running; it is asked again when it is back.
-    MediaAway,
     OnlyTheClerk,
 }
 
@@ -47,7 +47,6 @@ impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Refused::NotFrom(from, to) => write!(f, "A meeting that is {} can't go to {}.", from.name(), to.name()),
-            Refused::MediaAway => f.write_str("The recorder is starting again. Try in a moment."),
             Refused::OnlyTheClerk => f.write_str("Only the clerk in the room can do this."),
         }
     }
@@ -101,7 +100,6 @@ impl Station {
     pub fn offered(&self) -> bool { self.offer }
 
     pub fn ask(&mut self, who: Who, to: State) -> Result<Asked, Refused> {
-        if !self.up { return Err(Refused::MediaAway) }
         if who == Who::Outside && !matches!(self.want, State::Active | State::Recess) && to != State::Active { return Err(Refused::OnlyTheClerk) }
         if !self.want.may(to) { return Err(Refused::NotFrom(self.want, to)) }
         if who == Who::Outside {
@@ -113,7 +111,7 @@ impl Station {
         }
         self.want = to;
         self.offer = false;
-        Ok(Asked::Tell(self.tell()))
+        Ok(if self.up { Asked::Tell(self.tell()) } else { Asked::Later })
     }
 
     /// The clerk says no to an offer.
@@ -202,10 +200,13 @@ mod tests {
         s.media_fell();
         s.done(on.n);
         assert_eq!(s.shown(), None);
-        assert_eq!(s.ask(Who::Clerk, State::Closed), Err(Refused::MediaAway));
         let again = s.media_back();
         assert_eq!(again.mode, Mode::Live);
         s.done(again.n);
         assert_eq!(s.shown(), Some(State::Active));
+        // Closing the meeting counts even while there is nobody to tell.
+        s.media_fell();
+        assert_eq!(s.ask(Who::Clerk, State::Closed), Ok(Asked::Later));
+        assert_eq!((s.shown(), s.media_back().mode), (None, Mode::Shut));
     }
 }

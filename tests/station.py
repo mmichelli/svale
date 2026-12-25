@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Runs whole meetings through the station, with things going wrong.
+
+    source scripts/dev-env.sh; scripts/build.sh && tests/station.py [scenario ...]
+"""
+import json, os, signal, socket, subprocess, sys, tempfile, threading, time, traceback
+from concurrent.futures import ThreadPoolExecutor
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); BIN = f"{ROOT}/target/quick"
+PROFILE = '''name = "Svaledal kommune"
+sound = "test"
+[[camera]]
+id = "a"
+source = "test"
+[[seat]]
+mic_id = "1"
+speaker_name = "Kari Nordmann"
+title_or_party = "Ordfører"
+ptz_camera_id = "a"
+'''
+LEFT = []
+class Station:
+    def __init__(self, d, profile=PROFILE):
+        self.d = d; os.makedirs(f"{d}/profile", exist_ok=True)
+        if profile: open(f"{d}/profile/profile.toml", "w").write(profile)
+        self.start()
+    def start(self):
+        self.p = subprocess.Popen([f"{BIN}/svale-service", "--data", self.d, "--engine", f"{BIN}/svale-engine-demo"], stderr=open(f"{self.d}/err", "a")); LEFT.append(self.p)
+        self.c = Guest(self.d)
+    def child(self, name):
+        return next(int(p) for p in subprocess.run(["pgrep", "-P", str(self.p.pid), "-f", name], capture_output=True, text=True).stdout.split())
+class Guest:
+    def __init__(self, d, who=None):
+        end = time.monotonic() + 10
+        while True:
+            try: self.s = socket.socket(socket.AF_UNIX); self.s.connect(f"{d}/station.sock"); break
+            except OSError:
+                assert time.monotonic() < end, "no station"; time.sleep(.05)
+        self.n, self.state, self.replies, self.more = 0, {}, {}, []
+        threading.Thread(target=self.read, daemon=True).start()
+        if who: self.ask("hello", who=who)
+    def read(self):
+        for l in self.s.makefile():
+            v = json.loads(l)
+            if "state" in v: self.state = v["state"]
+            elif "id" in v: self.replies[v["id"]] = v
+            else: self.more.append(v)
+    def ask(self, cmd, ok=True, **a):
+        self.n += 1; self.s.sendall((json.dumps({"id": self.n, "cmd": cmd, **a}) + "\n").encode())
+        end = time.monotonic() + 15
+        while self.n not in self.replies: assert time.monotonic() < end, f"no answer to {cmd}"; time.sleep(.01)
+        r = self.replies[self.n]; assert r["ok"] == ok, r; return r
+    def until(self, what, f, seconds=15):
+        end = time.monotonic() + seconds
+        while True:
+            try:
+                if f(self.state): return
+            except (KeyError, TypeError, IndexError): pass
+            assert time.monotonic() < end, f"not {what}: { {k: v for k, v in self.state.items() if k not in ('seats',)} }"[:900]; time.sleep(.02)
+    def at(self, s): self.until(s, lambda x: x["meeting"]["state"] == s)
+    def go(self, s): self.ask("go", to=s); self.at(s)
+def length(f): return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], capture_output=True, text=True).stdout or 0)
+def files(d):
+    m = os.listdir(f"{d}/meetings")[-1]; return [f"{d}/meetings/{m}/{r['file']}" for r in json.load(open(f"{d}/meetings/{m}/meeting.json"))["recordings"]]
+
+def whole(d):
+    """A meeting from beginning to end, with an assistant that asks for too much."""
+    s = Station(d); c = s.c; c.ask("watch"); c.ask("new", title="Kommunestyret", agenda=["Budsjett", "Skolevei"]); c.at("idle")
+    ai = Guest(d, "assistant"); assert ai.ask("go", to="active")["result"] == {"offered": True}
+    c.until("offered", lambda x: x["meeting"]["offered"] and x["meeting"]["wanted"] == "idle")
+    c.go("active"); c.ask("speaker", mic="1"); c.ask("stamp", item=0)
+    c.until("a line by Kari", lambda x: any(l["speaker"] == "Kari Nordmann" for l in x["lines"]), 12)
+    c.go("closed"); n = c.state["line_count"]; time.sleep(4); assert c.state["line_count"] <= n + 1, "words from a closed session"
+    ai.ask("go", ok=False, to="recess"); c.go("active"); time.sleep(1); ai.ask("go", to="recess"); c.at("recess"); c.go("ended")
+    assert [x["at_ms"] is not None for x in c.state["meeting"]["agenda"]] == [True, False]
+    f = files(d); assert len(f) == 2 and all(length(x) > 1 for x in f), f
+    assert any("preview" in m for m in c.more) and any("level" in m for m in c.more)
+    c.ask("new", title="Neste"); c.at("idle"); assert c.state["lines"] == []
+    return f"{n} lines, {len(f)} files"
+def media_dies(d):
+    """The recorder is killed on air, and again just before the clerk closes the meeting."""
+    s = Station(d); c = s.c; c.ask("new", title="M"); c.go("active"); time.sleep(3); t = c.state["meeting"]["time_ms"]
+    os.kill(s.child("svale-media"), signal.SIGKILL); c.until("changing", lambda x: x["meeting"]["state"] is None); a = time.monotonic(); c.at("active"); back = time.monotonic() - a
+    c.until("a second file", lambda x: x["meeting"]["files"] == 2); r = json.load(open(f"{d}/meetings/{os.listdir(f'{d}/meetings')[0]}/meeting.json"))["recordings"]
+    assert r[1]["at_ms"] >= t, "the meeting's time went back"
+    time.sleep(1); os.kill(s.child("svale-media"), signal.SIGKILL); c.ask("go", to="closed"); c.at("closed"); time.sleep(1.5)
+    assert c.state["meeting"]["files"] == 2, "something was recorded after the clerk closed the meeting"
+    return f"on air again after {back:.1f}s"
+def station_dies(d):
+    """The station itself is killed: its helpers end, and it carries on where it was."""
+    s = Station(d); c = s.c; c.ask("new", title="M"); c.go("active"); c.until("a line", lambda x: x["line_count"], 12); kid = s.child("svale-media"); n = c.state["line_count"]
+    s.p.kill(); s.p.wait(); end = time.monotonic() + 8
+    while os.path.exists(f"/proc/{kid}"): assert time.monotonic() < end, "a helper was left behind"; time.sleep(.1)
+    s.start(); s.c.at("active"); assert s.c.state["line_count"] >= n, "the transcript was lost"
+    s.c.go("closed"); s.p.kill(); s.p.wait(); s.start(); s.c.at("closed")
+    # Another start of the computer: a room on air waits for the clerk.
+    s.c.go("active"); s.p.kill(); s.p.wait(); m = f"{d}/meetings/{os.listdir(f'{d}/meetings')[0]}/meeting.json"
+    j = json.load(open(m)); j["kept"]["boot"] = "another"; json.dump(j, open(m, "w")); s.start(); s.c.at("recess")
+    return "carried on after a crash, waited after a power cut"
+def profile(d):
+    """A profile that is broken while in use, and put right."""
+    s = Station(d, None); c = s.c; assert not c.ask("check")["result"]["ready"]; c.ask("new", ok=False, title="M")
+    p = f"{d}/profile/profile.toml"; open(p, "w").write(PROFILE); c.until("read", lambda x: x["municipality"]); assert c.ask("check")["result"]["ready"], c.ask("check")
+    open(p, "w").write(PROFILE.replace("Kari Nordmann", "")); c.until("a problem", lambda x: x["problems"]); assert c.state["seats"][0]["name"] == "Kari Nordmann"
+    open(p, "w").write(PROFILE.replace("Kari", "Karin")); c.until("put right", lambda x: not x["problems"] and x["seats"][0]["name"].startswith("Karin"))
+    two = subprocess.run([f"{BIN}/svale-service", "--data", d], capture_output=True, text=True, timeout=5); assert two.returncode == 1 and "already" in two.stderr
+    assert oct(os.stat(f"{d}/station.sock").st_mode)[-3:] == "600"
+    return "refused whole, the old one kept"
+def run(f):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        try: return True, f.__name__, f(d)
+        except Exception as e: return False, f.__name__, f"line {traceback.extract_tb(e.__traceback__)[1].lineno}: {e!r} {open(f'{d}/err').read()[-300:]}"
+        finally:
+            for p in LEFT:
+                if p.args[2] == d and p.poll() is None: p.kill()
+if __name__ == "__main__":
+    wanted = [f for f in (whole, media_dies, station_dies, profile) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
+    for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1100])
+    sys.exit(not all(d[0] for d in done))

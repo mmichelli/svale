@@ -1,0 +1,65 @@
+//! What is kept on disk about a meeting.  Written whole beside the old file
+//! and put in its place, so that a power cut leaves the one or the other.
+use serde::{Deserialize, Serialize};
+use std::{fs, io::{BufRead, Write}, path::{Path, PathBuf}};
+use svale_core::{captions::Segment, meeting::Kept};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Item { pub title: String, #[serde(default)] pub at_ms: Option<u64> }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Recording { pub file: String, pub at_ms: u64, pub closed: bool, #[serde(default)] pub sent: bool, #[serde(default)] pub cleared: bool }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Meeting {
+    pub id: String,
+    pub title: String,
+    /// Milliseconds since 1970 when the meeting's own time began.
+    pub began: u64,
+    pub kept: Kept,
+    #[serde(default)] pub agenda: Vec<Item>,
+    #[serde(default)] pub recordings: Vec<Recording>,
+}
+
+pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let beside = path.with_extension("new");
+    let mut f = fs::File::create(&beside)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    fs::rename(&beside, path)?;
+    // The new name itself has to reach the disk too.
+    #[cfg(unix)]
+    if let Some(d) = path.parent() { fs::File::open(d)?.sync_all()?; }
+    Ok(())
+}
+
+pub struct Store { pub dir: PathBuf }
+
+impl Store {
+    pub fn folder(&self, id: &str) -> PathBuf { self.dir.join("meetings").join(id) }
+
+    pub fn save(&self, m: &Meeting) -> Result<(), String> {
+        let dir = self.folder(&m.id);
+        fs::create_dir_all(&dir).and_then(|_| write_whole(&dir.join("meeting.json"), &serde_json::to_vec_pretty(m).unwrap_or_default()))
+            .map_err(|e| format!("The meeting can't be saved in {}: {e}.", dir.display()))
+    }
+
+    pub fn all(&self) -> Vec<Meeting> {
+        let mut all: Vec<Meeting> = fs::read_dir(self.dir.join("meetings")).into_iter().flatten().flatten()
+            .filter_map(|e| serde_json::from_slice(&fs::read(e.path().join("meeting.json")).ok()?).ok()).collect();
+        all.sort_by_key(|m| m.began);
+        all
+    }
+
+    pub fn add_line(&self, id: &str, s: &Segment) -> std::io::Result<()> {
+        let mut f = fs::OpenOptions::new().create(true).append(true).open(self.folder(id).join("transcript.jsonl"))?;
+        writeln!(f, "{}", serde_json::to_string(s)?)?;
+        f.sync_data()
+    }
+
+    /// The transcript so far.  A line a power cut left half written is passed over.
+    pub fn lines(&self, id: &str) -> Vec<Segment> {
+        let Ok(f) = fs::File::open(self.folder(id).join("transcript.jsonl")) else { return Vec::new() };
+        std::io::BufReader::new(f).lines().map_while(Result::ok).filter_map(|l| serde_json::from_str(&l).ok()).collect()
+    }
+}

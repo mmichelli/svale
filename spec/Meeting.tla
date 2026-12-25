@@ -60,11 +60,14 @@ Init ==
 Tell(s) == /\ n' = n + 1
            /\ cmds' = Append(cmds, [n |-> n + 1, mode |-> ModeOf(s)])
            /\ want' = s /\ shown' = "changing"
+(* What is asked always counts.  While the media helper is away nobody can  *)
+(* be told, and it is told what is wanted by then when it is back.          *)
+Asked(s) == IF up THEN Tell(s) ELSE want' = s /\ UNCHANGED <<shown, n, cmds>>
 
 ClerkAsks(s) ==
   /\ asks < MaxAsks /\ asks' = asks + 1
-  /\ May(want, s) /\ up
-  /\ Tell(s)
+  /\ May(want, s)
+  /\ Asked(s)
   /\ yes' = (s = "Active")
   \* The clerk asks to leave a closed session when the room is open again.
   /\ private' = FALSE
@@ -75,12 +78,12 @@ ClerkAsks(s) ==
 (* a meeting that is not closed.  Going on air it can only offer.            *)
 OtherAsks(s) ==
   /\ asks < MaxAsks /\ asks' = asks + 1
-  /\ net /\ up
+  /\ net
   /\ IF s = "Active"
        THEN /\ May(want, s) /\ offer' = TRUE
             /\ UNCHANGED <<want, shown, n, cmds, yes>>
        ELSE /\ want \in {"Active", "Recess"} /\ s \in {"Recess", "Ended"} /\ May(want, s)
-            /\ Tell(s) /\ yes' = FALSE /\ offer' = FALSE
+            /\ Asked(s) /\ yes' = FALSE /\ offer' = FALSE
   /\ UNCHANGED <<acks, up, mode, private, net, sent, heard, files, spoken, answered, lines, fails>>
 
 (* The people in the room begin a closed session once the window says so.    *)

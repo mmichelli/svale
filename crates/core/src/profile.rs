@@ -16,6 +16,8 @@ pub struct Profile {
     /// The banner with `{{SPEAKER_NAME}}` and `{{PARTY_OR_TITLE}}`; Svale's own without it.
     #[serde(default)] pub lower_third: Option<PathBuf>,
     #[serde(default)] pub rules: Rules,
+    /// Where the mixer's sound comes in: `default`, a device's name, or an address.
+    #[serde(default = "usual")] pub sound: String,
     #[serde(default, rename = "camera")] pub cameras: Vec<Camera>,
     #[serde(default, rename = "seat")] pub seats: Vec<Seat>,
 }
@@ -28,6 +30,7 @@ pub struct Logo {
     #[serde(default = "margin")] pub y: i32,
     #[serde(default = "one")] pub opacity: f64,
 }
+fn usual() -> String { "default".into() }
 fn margin() -> i32 { 40 }
 fn one() -> f64 { 1.0 }
 

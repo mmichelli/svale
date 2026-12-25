@@ -13,7 +13,7 @@ BIN = os.environ.get("SVALE_MEDIA", f"{ROOT}/target/quick/svale-media")
 class Media:
     def __init__(self, folder, **more):
         self.p = subprocess.Popen([BIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(f"{folder}/err", "w+"), text=True)
-        self.log, self.new = [], queue.Queue()
+        LEFT.append(self.p); self.log, self.new = [], queue.Queue()
         threading.Thread(target=self.read, daemon=True).start()
         self.n = 0
         self.say(do="open", cameras=[{"id": "a", "source": "test"}], sound="test", recordings=folder, meeting="Møte 1/26", **more)
@@ -78,8 +78,9 @@ def killed(d):
     return f"{length:.1f}s of {t:.1f}s can be played"
 
 SECRET = "correct horse battery"
+LEFT = []
 def listen(p, path, secret=SECRET):
-    return subprocess.Popen(["gst-launch-1.0", "-q", "srtsrc", f"uri=srt://127.0.0.1:{p}?mode=listener", f"passphrase={secret}", "pbkeylen=32", "!", "filesink", f"location={path}", "buffer-mode=unbuffered"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    LEFT.append(subprocess.Popen(["gst-launch-1.0", "-q", "srtsrc", f"uri=srt://127.0.0.1:{p}?mode=listener", f"passphrase={secret}", "pbkeylen=32", "!", "filesink", f"location={path}", "buffer-mode=unbuffered"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)); return LEFT[-1]
 def server(p): return {"address": f"127.0.0.1:{p}", "stream_id": "m1", "passphrase": SECRET}
 
 def stream(d):
@@ -119,5 +120,7 @@ def run(f):
 if __name__ == "__main__":
     wanted = [f for f in (meeting, killed, stream, stranger) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
+    for x in LEFT:
+        if x.poll() is None: x.kill()
     for name, ok, what in done: print("ok    " if ok else "FAILED", name, "-", what[:900])
     sys.exit(not all(ok for _, ok, _ in done))

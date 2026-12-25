@@ -7,6 +7,7 @@ A promise no break can violate is checking nothing.  Each entry names the
 break, the text it replaces (exactly once) and the promises that may catch it.
 """
 import os, re, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 M = [
  # module, config, what is broken, old, new, caught by
@@ -17,7 +18,7 @@ M = [
  ("Meeting","Meeting","the media helper takes a closed session for being on air",
   '[] s = "Recess" -> "slate" [] OTHER', '[] s = "Recess" -> "slate" [] s = "Closed" -> "live" [] OTHER', "ClosedStaysInTheRoom"),
  ("Meeting","Meeting","an outside system can end a recess onto the air",
-  's \\in {"Recess", "Ended"} /\\ May(want, s)\n            /\\ Tell(s)', 'TRUE\n            /\\ Tell("Active")', "OnAirOnlyByTheClerk"),
+  's \\in {"Recess", "Ended"} /\\ May(want, s)\n            /\\ Asked(s)', 'TRUE\n            /\\ Asked("Active")', "OnAirOnlyByTheClerk"),
  ("Meeting","Meeting","a computer that lost power goes back on air by itself",
   'want\' = IF want = "Active" THEN "Recess" ELSE want', "want' = want", "OnAirOnlyByTheClerk"),
  ("Meeting","Meeting","the recording goes on into the closed session",
@@ -30,6 +31,8 @@ M = [
   'net /\\ files[i].is \\in {"closed", "cut"} /\\', "net /\\", "NoHalfFileSent"),
  ("Meeting","Meeting","the engine writes words nobody said",
   "/\\ answered < spoken /\\ answered' = answered + 1", "/\\ answered < 2 /\\ answered' = answered + 1", "NoWordsFromNothing"),
+ ("Meeting","MeetingLive","what is asked while the media helper is away is forgotten by the window",
+  "ELSE want' = s /\\ UNCHANGED <<shown, n, cmds>>", "ELSE want' = s /\\ shown' = \"Idle\" /\\ UNCHANGED <<n, cmds>>", "ShownIsTrue Settles"),
  ("Meeting","MeetingLive","nobody asks again after a crash",
   '/\\ ~up /\\ up\' = TRUE /\\ mode\' = "shut"\n  /\\ Tell(want)', '/\\ ~up /\\ up\' = TRUE /\\ mode\' = "shut"\n  /\\ UNCHANGED <<want, shown, n, cmds>>', "Settles"),
  ("Meeting","MeetingLive","a file that was cut is never sent",
@@ -47,21 +50,22 @@ M = [
  ("Archive","Archive","a message is given up when the server falls",
   "/\\ SF_vars(Deliver)", "", "AllTold"),
 ]
+def one(jar, m):
+    module, cfg, what, old, new, by = m
+    src = open(f"{HERE}/{module}.tla", encoding="utf-8").read()
+    if src.count(old) != 1: return False, f"STALE   {what}: its text is there {src.count(old)} times"
+    with tempfile.TemporaryDirectory() as d:
+        open(f"{d}/{module}.tla", "w").write(src.replace(old, new))
+        # With the liveness ones, the invariants are looked at too.
+        extra = "\nINVARIANTS ShownIsTrue\n" if cfg == "MeetingLive" else ""
+        open(f"{d}/{cfg}.cfg", "w").write(open(f"{HERE}/{cfg}.cfg").read() + extra)
+        r = subprocess.run(["java", "-Xmx2g", "-cp", jar, "tlc2.TLC", "-noGenerateSpecTE", "-workers", "3", "-config", f"{cfg}.cfg", module], cwd=d, capture_output=True, text=True)
+    hit = re.search(r"(?:Invariant|(?:Temporal|Action) property) (\w+) (?:is|was) violated", r.stdout)
+    name = hit.group(1) if hit else None
+    if name in by.split(): return True, f"caught  {what}  ({name})"
+    return False, f"MISSED  {what}  (got {name}, exit {r.returncode}) " + " ".join(l for l in r.stdout.splitlines() if "rror" in l)[:300]
 def main(jar):
-    missed = 0
-    for module, cfg, what, old, new, by in M:
-        src = open(f"{HERE}/{module}.tla", encoding="utf-8").read()
-        if src.count(old) != 1:
-            print(f"STALE   {what}: its text is there {src.count(old)} times"); missed += 1; continue
-        with tempfile.TemporaryDirectory() as d:
-            open(f"{d}/{module}.tla", "w").write(src.replace(old, new))
-            open(f"{d}/{cfg}.cfg", "w").write(open(f"{HERE}/{cfg}.cfg").read())
-            r = subprocess.run(["java", "-Xmx6g", "-XX:+UseParallelGC", "-cp", jar, "tlc2.TLC", "-noGenerateSpecTE", "-workers", "auto", "-config", f"{cfg}.cfg", module], cwd=d, capture_output=True, text=True)
-        hit = re.search(r"(?:Invariant|(?:Temporal|Action) property) (\w+) (?:is|was) violated", r.stdout)
-        name = hit.group(1) if hit else None
-        if name in by.split(): print(f"caught  {what}  ({name})")
-        else:
-            missed += 1; print(f"MISSED  {what}  (got {name}, exit {r.returncode})")
-            if not hit and r.returncode: print("        " + "\n        ".join(l for l in r.stdout.splitlines() if "rror" in l or "line" in l)[:500])
-    sys.exit(1 if missed else 0)
+    with ThreadPoolExecutor(4) as ex: done = list(ex.map(lambda m: one(jar, m), M))
+    for _, line in done: print(line)
+    sys.exit(not all(ok for ok, _ in done))
 if __name__ == "__main__": main(os.path.abspath(sys.argv[1]))

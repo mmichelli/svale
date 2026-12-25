@@ -57,6 +57,7 @@ impl Main {
             Ok(s)
         };
         let (video, sound) = (app("video", source::video_caps())?, app("sound", source::sound_caps())?);
+        let base = gst::ClockTime::from_mseconds(setup.base_ms);
         let sink = |n: &str, f: Box<dyn Fn(&gst::Buffer) + Send>| -> Result<()> {
             let s = get(n)?.downcast::<gst_app::AppSink>().map_err(|_| anyhow::anyhow!("not a sink"))?;
             s.set_callbacks(gst_app::AppSinkCallbacks::builder().new_sample(move |s| {
@@ -65,7 +66,7 @@ impl Main {
                 // An encoder may count from another beginning (x264 and NVENC add 1000 hours): back to the stream's own time.
                 if let Some(seg) = sample.segment().and_then(|s| s.downcast_ref::<gst::ClockTime>()) {
                     let (pts, dts) = (b.pts().and_then(|t| seg.to_running_time(t)), b.dts().and_then(|t| seg.to_running_time(t)));
-                    let b = b.make_mut(); b.set_pts(pts); b.set_dts(dts);
+                    let b = b.make_mut(); b.set_pts(pts.map(|t| t + base)); b.set_dts(dts.map(|t| t + base));
                 }
                 f(&b);
                 Ok(gst::FlowSuccess::Ok)
@@ -148,7 +149,7 @@ fn clock(main: &Main, gate: Shared, cameras: Arc<HashMap<String, Source>>, mixer
 }
 
 /// Keeps the stream to the server up while there is something to send.
-fn keep_stream(server: Server, pipe: gst::Pipeline, gate: Shared, say: Say, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
+fn keep_stream(server: Server, base_ms: u64, pipe: gst::Pipeline, gate: Shared, say: Say, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let (mut up, mut tried) = (false, None::<Instant>);
         // How many packets the server has said it has, and when that last grew.
@@ -172,7 +173,7 @@ fn keep_stream(server: Server, pipe: gst::Pipeline, gate: Shared, say: Say, stop
             if wanted && !there && tried.is_none_or(|t| t.elapsed() > out::RETRY) {
                 tried = Some(Instant::now());
                 let from = pipe.current_running_time().unwrap_or_default();
-                if let Ok(s) = Out::stream(&server, from) {
+                if let Ok(s) = Out::stream(&server, from + gst::ClockTime::from_mseconds(base_ms)) {
                     let mut g = gate.lock().unwrap();
                     if g.mode == Mode::Shut { drop(g); s.cut() } else { g.stream = Some(s); drop(g); grew = Instant::now(); acked = 0; key(&pipe, pipe.current_running_time().unwrap_or(from)) }
                 }
@@ -205,7 +206,7 @@ fn change(mode: Mode, gate: &Shared, main: &Main, setup: &Setup, mixer: &Source,
             say.send(Event::FileClosed { path, whole })?; }
     } else if g.file.is_none() {
         let path = out::free(&setup.recordings, &setup.meeting);
-        let made = Out::file(&path, now);
+        let made = Out::file(&path, now + gst::ClockTime::from_mseconds(setup.base_ms));
         match made { Ok(f) => g.file = Some((f, path, false)), Err(e) => { drop(g); say.send(Event::Trouble { what: format!("The meeting is not being recorded: {e:#}") })?; } }
         key(&main.pipe, now);
     }
@@ -239,7 +240,7 @@ fn work(say: Say) -> Result<()> {
     }));
     let stop = Arc::new(AtomicBool::new(false));
     let mut threads = vec![clock(&main, gate.clone(), cameras.clone(), mixer.clone(), slates, stop.clone())];
-    if let Some(s) = setup.server.clone() { threads.push(keep_stream(s, main.pipe.clone(), gate.clone(), say.clone(), stop.clone())) }
+    if let Some(s) = setup.server.clone() { threads.push(keep_stream(s, setup.base_ms, main.pipe.clone(), gate.clone(), say.clone(), stop.clone())) }
     threads.push(watch(&main, &gate, &say, &stop));
     threads.push(to_disk(gate.clone(), stop.clone()));
     say.send(Event::Ready { encoder: main.encoder.clone() })?;
