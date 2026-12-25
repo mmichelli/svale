@@ -18,6 +18,8 @@ pub struct Profile {
     #[serde(default)] pub rules: Rules,
     /// Where the mixer's sound comes in: `default`, a device's name, or an address.
     #[serde(default = "usual")] pub sound: String,
+    /// Names and places the captions should get right; see `hearing`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub words: Vec<String>,
     #[serde(default, rename = "camera")] pub cameras: Vec<Camera>,
     #[serde(default, rename = "seat")] pub seats: Vec<Seat>,
 }
@@ -116,6 +118,8 @@ impl Profile {
             ("long_pause_marker_threshold_ms", r.long_pause_marker_threshold_ms, 1000, 600_000), ("wide_shot_fallback_ms", r.wide_shot_fallback_ms, 1000, 600_000)] {
             if !(least..=most).contains(&v) { say(format!("rules.{at}"), format!("Use from {least} to {most} milliseconds; this is {v}.")) }
         }
+
+        if let Some(fix) = crate::hearing::wrong(&self.words) { say("words".into(), fix) }
 
         let mut cameras = HashSet::new();
         for c in &self.cameras {

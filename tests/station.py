@@ -125,6 +125,13 @@ def assistant(d):
     try: use("status")
     except AssertionError: use("status")
     return f"{len(names)} tools"
+def words(d):
+    """Names the captions should get right: the room's, the meeting's, and those that come during it."""
+    s = Station(d, 'words = ["møtet satt = møtet lovlig satt", "budsjettet = feil"]\n' + PROFILE); c = s.c; c.until("read", lambda x: x["municipality"])
+    c.ask("new", ok=False, title="M", words=["a ="]); c.ask("new", title="M", agenda=["A"], words=["budsjettet = årsbudsjettet"]); c.at("idle"); c.until("a picture", lambda x: x["cameras"].get("a")); c.go("active")
+    c.ask("words", words=["budsjettet = årsbudsjettet", "Formannskabet"]); c.until("three lines", lambda x: x["line_count"] >= 3); said = [l["text"] for l in c.state["lines"][:3]]
+    assert said == ["Da er møtet lovlig satt, og jeg ønsker velkommen til kommunestyret.", "Første sak er årsbudsjettet for neste år.", "Jeg viser til innstillingen fra formannskapet."], said
+    s.p.kill(); s.p.wait(); s.start(); c = s.c; c.until("kept", lambda x: x["meeting"]["words"] == ["budsjettet = årsbudsjettet", "Formannskabet"]); return "three lines right"
 def profile(d):
     """A profile that is broken while in use, and put right."""
     s = Station(d, None); c = s.c; assert not c.ask("check")["result"]["ready"]; c.ask("new", ok=False, title="M")
@@ -142,7 +149,7 @@ def run(f):
             for p in LEFT:
                 if p.args[2] == d and p.poll() is None: p.kill()
 if __name__ == "__main__":
-    wanted = [f for f in (whole, media_dies, station_dies, setup, assistant, profile) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (whole, media_dies, station_dies, setup, assistant, words, profile) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1100])
     sys.exit(not all(d[0] for d in done))

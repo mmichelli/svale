@@ -20,6 +20,7 @@ You can never put the room on air. `ask_to_start` only asks the clerk, who press
 fn tools() -> Value {
     let tool = |name: &str, about: &str, reads: bool, fields: Value, needed: &[&str]| json!({"name": name, "description": about, "inputSchema": {"type": "object", "properties": fields, "required": needed, "additionalProperties": false}, "annotations": {"readOnlyHint": reads, "destructiveHint": false, "openWorldHint": false}});
     let agenda = json!({"type": "array", "items": {"type": "string"}, "description": "The items' names in order, with their case numbers as written"});
+    let words = json!({"type": "array", "items": {"type": "string"}, "description": "Names of people and places the captions should get right, one in each. Svale puts such a word in place of one that sounds the same. Write \"heard = right\" for a mistake that keeps coming back."});
     json!([
         tool("status", "How the room and the meeting stand now: on air or not, the agenda and which item it is on, who speaks, the server, and anything that is wrong.", true, json!({}), &[]),
         tool("check", "Check that everything a meeting needs is in place. Each thing that is not comes with what to do.", true, json!({}), &[]),
@@ -32,9 +33,10 @@ fn tools() -> Value {
                 "sound": {"type": "string", "description": "\"default\", a source from `devices`, or an rtsp:// address"},
                 "camera": {"type": "array", "items": {"type": "object", "required": ["id", "source"], "properties": {"id": {"type": "string", "description": "A name, such as \"Talerstol\""}, "source": {"type": "string"}, "control": {"type": ["string", "null"], "description": "VISCA over IP address and port of a camera that can turn, such as 192.168.1.20:52381"}, "wide_preset": {"type": ["integer", "null"], "description": "The preset that shows the whole room"}}}},
                 "seat": {"type": "array", "items": {"type": "object", "required": ["mic_id", "speaker_name"], "properties": {"mic_id": {"type": "string"}, "speaker_name": {"type": "string"}, "title_or_party": {"type": "string"}, "ptz_camera_id": {"type": ["string", "null"]}, "ptz_preset_id": {"type": ["integer", "null"]}, "gain_offset_db": {"type": "number"}}}},
-                "logo": {"type": ["object", "null"]}, "slates": {"type": "object"}, "rules": {"type": "object"}, "lower_third": {"type": ["string", "null"]}}}}), &["version", "profile"]),
-        tool("prepare_meeting", "Make the next meeting ready. Nothing is sent or recorded until the clerk starts it.", false, json!({"title": {"type": "string"}, "agenda": agenda, "practice": {"type": "boolean", "description": "A rehearsal that nobody outside can see and that is thrown away afterwards"}}), &["title"]),
+                "words": words, "logo": {"type": ["object", "null"]}, "slates": {"type": "object"}, "rules": {"type": "object"}, "lower_third": {"type": ["string", "null"]}}}}), &["version", "profile"]),
+        tool("prepare_meeting", "Make the next meeting ready. Nothing is sent or recorded until the clerk starts it.", false, json!({"title": {"type": "string"}, "agenda": agenda, "words": words, "practice": {"type": "boolean", "description": "A rehearsal that nobody outside can see and that is thrown away afterwards"}}), &["title"]),
         tool("change_agenda", "Put a new agenda in place of the old one. Items that keep their name keep their time.", false, json!({"agenda": agenda}), &["agenda"]),
+        tool("meeting_words", "Put a new list of names and places for this meeting in place of the old one. Look through the agenda and its papers for them. Those that are the same in every meeting belong in the room's setup.", false, json!({"words": words}), &["words"]),
         tool("go_to_item", "Move the meeting to an agenda item. The public sees which item it is on, and the recording is marked.", false, json!({"to": {"description": "\"next\", \"previous\", or the item's number counted from 1", "anyOf": [{"type": "integer"}, {"type": "string", "enum": ["next", "previous"]}]}, "from": {"type": ["integer", "null"], "description": "The item you believe it is on. If somebody has moved it meanwhile, nothing happens."}}), &["to"]),
         tool("ask_to_start", "Ask the clerk to start, or to go on after a recess. A question appears in their window; only they can answer it.", false, json!({}), &[]),
         tool("take_recess", "Put the room in recess: the public sees the recess picture and hears nothing.", false, json!({}), &[]),
@@ -110,8 +112,9 @@ fn call(s: &mut Station, tool: &str, a: &Value) -> Result<Value, String> {
         }
         "read_setup" => s.ask(json!({"cmd": "profile"})),
         "save_setup" => s.ask(json!({"cmd": "save_profile", "profile": a["profile"], "version": a["version"]})),
-        "prepare_meeting" => s.ask(json!({"cmd": "new", "title": a["title"], "agenda": a["agenda"], "practice": a["practice"]})),
+        "prepare_meeting" => s.ask(json!({"cmd": "new", "title": a["title"], "agenda": a["agenda"], "words": a["words"], "practice": a["practice"]})),
         "change_agenda" => s.ask(json!({"cmd": "agenda", "agenda": a["agenda"]})),
+        "meeting_words" => s.ask(json!({"cmd": "words", "words": a["words"]})),
         "go_to_item" => { let mut v = json!({"cmd": "item", "to": a["to"]}); if let Some(f) = a.get("from") { v["from"] = f.clone() } s.ask(v) }
         "ask_to_start" => s.ask(json!({"cmd": "go", "to": "active"})),
         "take_recess" => s.ask(json!({"cmd": "go", "to": "recess"})),

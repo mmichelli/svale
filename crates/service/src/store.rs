@@ -17,6 +17,8 @@ pub struct Meeting {
     pub kept: Kept,
     #[serde(default)] pub agenda: Vec<Item>,
     #[serde(default)] pub item: Option<usize>,
+    /// Names and places in this meeting that the captions should get right.
+    #[serde(default)] pub words: Vec<String>,
     /// Nobody outside ever hears of it, and it is thrown away when it ends.
     #[serde(default)] pub practice: bool,
     #[serde(default)] pub recordings: Vec<Recording>,

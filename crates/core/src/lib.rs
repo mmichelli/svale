@@ -5,6 +5,7 @@ pub mod agenda;
 pub mod captions;
 pub mod director;
 pub mod engine;
+pub mod hearing;
 pub mod link;
 pub mod media;
 pub mod meeting;

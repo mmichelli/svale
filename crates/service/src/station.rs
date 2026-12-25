@@ -2,7 +2,7 @@
 use crate::{door::Knock, helper::Helper, store::{write_whole, Item, Meeting, Recording, Store}, uplink::{self, Address, Heard, Uplink}, visca};
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, sync::mpsc, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
-use svale_core::{captions::{pause_mark, Segment}, director::{Director, Shot}, engine, link::{FromChamber, FromServer}, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
+use svale_core::{captions::{pause_mark, Segment}, director::{Director, Shot}, engine, hearing::{self, Words}, link::{FromChamber, FromServer}, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
 
 pub enum Msg { Door(Knock), Media(u32, Option<media::Event>), Engine(u32, Option<engine::Event>), Camera(String, Result<(), String>), Server(u32, Heard), Sent(String, String, Result<(), String>) }
 
@@ -131,7 +131,8 @@ impl Station {
                 if self.profile.is_none() { return Err("The profile has to be put right first.".into()) }
                 let title = text("title");
                 if title.is_empty() { return Err("Give the meeting a name.".into()) }
-                self.new_meeting(title, agenda(&v["agenda"]), v["practice"] == true)?;
+                let words = words(&v["words"])?;
+                self.new_meeting(title, agenda(&v["agenda"]), words, v["practice"] == true)?;
             }
             "agenda" => {
                 if self.rules.want() == State::Closed && who == Who::Outside { return Err("Only the clerk in the room can do this during a closed session.".into()) }
@@ -140,6 +141,13 @@ impl Station {
                 let new = agenda(&v["agenda"]);
                 let m = self.meeting.as_mut().ok_or("There is no meeting yet.")?;
                 (m.agenda, m.item) = svale_core::agenda::replace(&m.agenda, m.item, new);
+                self.save()?;
+            }
+            "words" => {
+                let new = words(&v["words"])?;
+                let closed = self.rules.want() == State::Closed && who == Who::Outside;
+                if closed { return Err("Only the clerk in the room can do this during a closed session.".into()) }
+                self.meeting.as_mut().ok_or("There is no meeting yet.")?.words = new;
                 self.save()?;
             }
             "item" => {
@@ -217,10 +225,10 @@ impl Station {
         Ok(Value::Null)
     }
 
-    fn new_meeting(&mut self, title: String, agenda: Vec<Item>, practice: bool) -> Result<(), String> {
+    fn new_meeting(&mut self, title: String, agenda: Vec<Item>, words: Vec<String>, practice: bool) -> Result<(), String> {
         self.rules = Rules::new(&boot());
         let began = now_ms();
-        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, practice, recordings: Vec::new(), delivered: false };
+        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, words, practice, recordings: Vec::new(), delivered: false };
         self.store.save(&m)?;
         self.older.extend(self.meeting.replace(m));
         self.director = Director::default();
@@ -354,11 +362,12 @@ impl Station {
         match e {
             Ready { model } => { self.model = model; self.trouble.remove("engine"); }
             Heard { id, end_ms, .. } => { self.pieces.push_back((id, end_ms)); return }
-            Saying { text, .. } => if self.rules.want() == State::Active { self.saying = text },
+            Saying { text, .. } => if self.rules.want() == State::Active { self.saying = self.hearing().correct(&text) },
             engine::Event::Segment { id, start_ms, end_ms, text } => {
                 // Heard once already, by an engine that ended before it could be let go.
                 if start_ms >= self.answered_to.saturating_sub(200) || self.answered_to == 0 {
                     let speaker = self.who_spoke(start_ms, end_ms);
+                    let text = self.hearing().correct(&text);
                     self.add(Segment { start_ms, end_ms, speaker, text });
                 }
                 self.answered(id);
@@ -369,6 +378,12 @@ impl Station {
             Done => {}
         }
         self.dirty = true;
+    }
+    /// The meeting's own words first, then the room's, then the names of those who sit there.
+    fn hearing(&self) -> Words {
+        let (room, seats) = self.profile.as_ref().map_or((&[][..], &[][..]), |p| (&p.words[..], &p.seats[..]));
+        let own = self.meeting.as_ref().map_or(&[][..], |m| &m.words[..]);
+        Words::new(own.iter().chain(room).map(String::as_str).chain(seats.iter().flat_map(|s| std::iter::once(s.speaker_name.as_str()).chain(s.speaker_name.split_whitespace()))))
     }
     fn add(&mut self, s: Segment) {
         let Some(id) = self.meeting.as_ref().map(|m| m.id.clone()) else { return };
@@ -626,7 +641,7 @@ impl Station {
     fn state(&self) -> Value {
         let m = self.meeting.as_ref();
         json!({
-            "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item, "practice": m.practice,
+            "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item, "words": m.words, "practice": m.practice,
                 "files": m.recordings.len(), "to_send": m.to_send().count()})),
             "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
             "quiet": self.quiet,
@@ -662,6 +677,11 @@ fn version(text: &str) -> String {
     let mut h = DefaultHasher::new();
     text.hash(&mut h);
     format!("{:x}", h.finish())
+}
+/// A list of words, or the reason it can't be used.
+fn words(v: &Value) -> Result<Vec<String>, String> {
+    let all: Vec<String> = v.as_array().into_iter().flatten().filter_map(Value::as_str).flat_map(hearing::list).collect();
+    hearing::wrong(&all).map_or(Ok(all), Err)
 }
 fn agenda(v: &Value) -> Vec<Item> {
     v.as_array().into_iter().flatten().filter_map(|i| i.as_str().map(|t| Item { title: t.trim().into(), at_ms: None }).or_else(|| serde_json::from_value(i.clone()).ok())).filter(|i| !i.title.is_empty()).collect()

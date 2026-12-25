@@ -1,6 +1,6 @@
 //! The room and the server: cameras, sound, who sits where, and where the
 //! public watches.  Nothing is changed until it is saved, and it is saved whole.
-use crate::{column, label, prepare::editor, row, Ui};
+use crate::{column, label, prepare::{editor, items}, row, Ui};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
@@ -11,7 +11,7 @@ struct Camera { id: adw::EntryRow, source: adw::EntryRow, control: adw::EntryRow
 struct Seat { mic: gtk::Entry, name: gtk::Entry, title: gtk::Entry, camera: gtk::DropDown, preset: gtk::Entry, was: Value }
 
 struct Setup {
-    ui: Rc<Ui>, dialog: adw::Dialog, version: RefCell<String>, was: RefCell<Value>, wrong: gtk::Label, save: gtk::Button, loading: Cell<bool>,
+    words: gtk::TextView, ui: Rc<Ui>, dialog: adw::Dialog, version: RefCell<String>, was: RefCell<Value>, wrong: gtk::Label, save: gtk::Button, loading: Cell<bool>,
     name: adw::EntryRow, sound: adw::EntryRow, cameras: RefCell<Vec<Rc<Camera>>>, camera_box: gtk::Box,
     pictures: Vec<(&'static str, adw::ActionRow, RefCell<Option<String>>, gtk::Button)>,
     seats: RefCell<Vec<Rc<Seat>>>, seat_box: gtk::ListBox, found: RefCell<Vec<Value>>,
@@ -38,10 +38,13 @@ fn page(stack: &adw::ViewStack, id: &str, title: &str, icon: &str) -> gtk::Box {
     inside
 }
 
-/// Open the setup on one of its pages: `room`, `seats` or `server`.
+/// How a list of words is written.
+pub const HOW: &str = "One name or place on each line. Captions get it right when it sounds the same. For a mistake that keeps coming back, write: what is heard = what is right.";
+
+/// Open the setup on one of its pages: `room`, `seats`, `words` or `server`.
 pub fn open(ui: &Rc<Ui>, at: &str) {
     let stack = adw::ViewStack::new();
-    let (room, sitting, server) = (page(&stack, "room", &t("Room"), "camera-video-symbolic"), page(&stack, "seats", &t("Seats"), "avatar-default-symbolic"), page(&stack, "server", &t("Server"), "network-server-symbolic"));
+    let (room, sitting, listed, server) = (page(&stack, "room", &t("Room"), "camera-video-symbolic"), page(&stack, "seats", &t("Seats"), "avatar-default-symbolic"), page(&stack, "words", &t("Word list"), "accessories-dictionary-symbolic"), page(&stack, "server", &t("Server"), "network-server-symbolic"));
     let dialog = adw::Dialog::builder().title(t("Room and server")).content_width(860).content_height(720).build();
     let save = gtk::Button::builder().label(t("Save")).css_classes(["suggested-action"]).sensitive(false).build();
     let bar = adw::HeaderBar::builder().title_widget(&adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build()).build();
@@ -75,10 +78,17 @@ pub fn open(ui: &Rc<Ui>, at: &str) {
     seat_box.set_placeholder(Some(&{ let l = label(&t("Nobody yet. Paste a list from a spreadsheet: microphone, name and party.")); l.set_margin_top(18); l.set_margin_bottom(18); l.set_margin_start(14); l }));
     for w in [lead.upcast_ref::<gtk::Widget>(), buttons.upcast_ref(), seat_box.upcast_ref()] { sitting.append(w) }
 
-    let me = Rc::new(Setup { ui: ui.clone(), dialog: dialog.clone(), version: RefCell::default(), was: RefCell::new(json!({})), wrong, save: save.clone(), loading: Cell::new(true), name, sound, cameras: RefCell::default(), camera_box, pictures: chosen, seats: RefCell::default(), seat_box, found: RefCell::default() });
+    // Names and places.
+    let lead = label(&t(HOW)); lead.add_css_class("dim-label");
+    let (scroll, words) = editor(420);
+    words.update_property(&[gtk::accessible::Property::Label(&t("Word list"))]);
+    for w in [lead.upcast_ref::<gtk::Widget>(), scroll.upcast_ref()] { listed.append(w) }
+
+    let me = Rc::new(Setup { words, ui: ui.clone(), dialog: dialog.clone(), version: RefCell::default(), was: RefCell::new(json!({})), wrong, save: save.clone(), loading: Cell::new(true), name, sound, cameras: RefCell::default(), camera_box, pictures: chosen, seats: RefCell::default(), seat_box, found: RefCell::default() });
     me.server(&server);
     me.watch(&me.name); me.watch(&me.sound);
     me.finder(&me.sound, "sound");
+    let my = me.clone(); me.words.buffer().connect_changed(move |_| my.changed());
     for n in 0..me.pictures.len() { me.picture_buttons(n) }
     let my = me.clone(); add_camera.connect_clicked(move |_| { let id = (1..).map(|n: usize| fill("Camera {}", &[&n])).find(|id| my.cameras.borrow().iter().all(|c| text(&c.id) != *id)).unwrap_or_default(); my.add_camera(&json!({"id": id, "source": ""})); my.changed() });
     let my = me.clone(); add_seat.connect_clicked(move |_| { let mic = (1..).map(|n: usize| n.to_string()).find(|n| my.seats.borrow().iter().all(|s| text(&s.mic) != *n)).unwrap_or_default(); let s = my.add_seat(&json!({"mic_id": mic})); my.changed(); s.name.grab_focus(); });
@@ -107,6 +117,8 @@ pub fn open(ui: &Rc<Ui>, at: &str) {
     dialog.present(Some(&ui.win));
 }
 
+pub fn lines(v: &Value) -> String { v.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join("\n") }
+
 impl Setup {
     fn changed(&self) { if !self.loading.get() { self.save.set_sensitive(true); self.dialog.set_can_close(false) } }
     fn watch(self: &Rc<Self>, e: &impl IsA<gtk::Editable>) { let me = self.clone(); e.connect_changed(move |_| me.changed()); }
@@ -123,6 +135,7 @@ impl Setup {
         self.was.replace(p.clone());
         self.name.set_text(&shown(&p["name"])); self.sound.set_text(&shown(&p["sound"]));
         for (n, (k, _, file, _)) in self.pictures.iter().enumerate() { file.replace(if *k == "logo" { &p["logo"]["file"] } else { &p["slates"][*k] }.as_str().map(String::from)); self.picture_shown(n) }
+        self.words.buffer().set_text(&lines(&p["words"]));
         for c in p["camera"].as_array().into_iter().flatten() { self.add_camera(c) }
         for s in p["seat"].as_array().into_iter().flatten() { self.add_seat(s); }
     }
@@ -142,6 +155,7 @@ impl Setup {
     fn read(&self) -> Value {
         let mut p = self.was.borrow().clone();
         (p["name"], p["sound"]) = (text(&self.name).into(), text(&self.sound).into());
+        p["words"] = json!(items(&self.words));
         for (k, _, file, _) in &self.pictures {
             let f = file.borrow().clone();
             match (*k, f) {

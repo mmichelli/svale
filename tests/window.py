@@ -31,7 +31,7 @@ def meeting(out, d, s, screen):
 def setup(out, d, s, screen):
     """Every page of the setup."""
     all = []
-    for at in ("room", "seats", "server"): w = window(d, screen, "--setup", at); time.sleep(3); screen.shot(f"{out}/s-{at}.png"); assert w.poll() is None, at; shut(w); time.sleep(.5)
+    for at in ("room", "seats", "words", "server"): w = window(d, screen, "--setup", at); time.sleep(3); screen.shot(f"{out}/s-{at}.png"); assert w.poll() is None, at; shut(w); time.sleep(.5)
     return all
 def first(out, d, s, screen):
     """Before anything is set up."""

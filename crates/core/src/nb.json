@@ -220,6 +220,9 @@
 "The public can watch when you start the broadcast.": "Publikum kan se på når du starter sendingen.",
 "Not connected": "Ikke tilkoblet",
 "The meeting has ended. Its agenda can be put right on the server.": "Møtet er avsluttet. Agendaen kan rettes på tjeneren.",
+"Word list": "Ordliste",
+"Words in this meeting": "Ord i dette møtet",
+"One name or place on each line. Captions get it right when it sounds the same. For a mistake that keeps coming back, write: what is heard = what is right.": "Ett navn eller sted på hver linje. Tekstingen retter det som høres likt ut. For en feil som kommer igjen, skriv: det som høres = det som er riktig.",
 "The room is not set up yet.": "Rommet er ikke satt opp ennå.",
 "Use none of my own": "Fjern bildet",
 "None": "Ingen"

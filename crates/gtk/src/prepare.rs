@@ -27,11 +27,15 @@ impl Page {
         let form = column(8);
         let named = label(&t("Name")); named.set_mnemonic_widget(Some(&title));
         let listed = label(&t("Agenda, one item on each line")); listed.set_mnemonic_widget(Some(&agenda)); listed.set_margin_top(10);
+        let (word_scroll, words) = editor(110);
+        let word_box = column(6); let how = label(&t(crate::setup::HOW)); how.add_css_class("dim-label"); word_box.append(&how); word_box.append(&word_scroll);
+        words.update_property(&[gtk::accessible::Property::Label(&t("Words in this meeting"))]);
+        let more = gtk::Expander::builder().label(t("Words in this meeting")).child(&word_box).margin_top(6).build();
         let heading = label(&t("Next meeting")); heading.add_css_class("title-1");
         let practise = gtk::Button::builder().label(t("Practise")).tooltip_text(t("Everything works as in a meeting, but nobody outside sees it and nothing is kept.")).halign(gtk::Align::Start).build();
         let calm = label(&t("Nothing is sent until you start the broadcast.")); calm.add_css_class("dim-label");
         go.set_margin_top(10);
-        for w in [heading.upcast_ref::<gtk::Widget>(), named.upcast_ref(), title.upcast_ref(), listed.upcast_ref(), scroll.upcast_ref(), go.upcast_ref(), calm.upcast_ref(), practise.upcast_ref(), before.upcast_ref()] { form.append(w) }
+        for w in [heading.upcast_ref::<gtk::Widget>(), named.upcast_ref(), title.upcast_ref(), listed.upcast_ref(), scroll.upcast_ref(), more.upcast_ref(), go.upcast_ref(), calm.upcast_ref(), practise.upcast_ref(), before.upcast_ref()] { form.append(w) }
         form.set_hexpand(true);
 
         let (checks, verdict) = (column(10), label(""));
@@ -50,10 +54,10 @@ impl Page {
         let (my, u, name) = (me.clone(), ui.clone(), title);
         go.connect_clicked(move |b| {
             b.set_sensitive(false);
-            let (b, u, a, my) = (b.clone(), u.clone(), agenda.clone(), my.clone());
-            u.clone().station.ask(json!({"cmd": "new", "title": name.text().as_str(), "agenda": items(&agenda)}), move |r| {
+            let (b, u, a, w, my) = (b.clone(), u.clone(), agenda.clone(), words.clone(), my.clone());
+            u.clone().station.ask(json!({"cmd": "new", "title": name.text().as_str(), "agenda": items(&agenda), "words": items(&words)}), move |r| {
                 b.set_sensitive(true);
-                match r { Ok(_) => { a.buffer().set_text(""); my.asked.set(false) } Err(e) => u.say(&e) }
+                match r { Ok(_) => { a.buffer().set_text(""); w.buffer().set_text(""); my.asked.set(false) } Err(e) => u.say(&e) }
             });
         });
         let u = ui.clone();

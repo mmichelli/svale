@@ -121,15 +121,25 @@ impl Page {
     }
 
     fn edit(self: &Rc<Self>) {
-        let (scroll, view) = prepare::editor(320);
+        let (scroll, view) = prepare::editor(240);
         let old: Vec<String> = self.now.borrow()["meeting"]["agenda"].as_array().into_iter().flatten().filter_map(|i| Some(i["title"].as_str()?.to_string())).collect();
         view.buffer().set_text(&old.join("\n"));
+        let (word_scroll, words) = prepare::editor(110);
+        words.buffer().set_text(&crate::setup::lines(&self.now.borrow()["meeting"]["words"]));
+        words.update_property(&[gtk::accessible::Property::Label(&t("Words in this meeting"))]);
+        let both = crate::column(8);
+        let how = label(&t(crate::setup::HOW)); how.add_css_class("dim-label");
+        let named = label(&t("Words in this meeting")); named.add_css_class("heading"); named.set_margin_top(10);
+        for w in [scroll.upcast_ref::<gtk::Widget>(), named.upcast_ref(), how.upcast_ref(), word_scroll.upcast_ref()] { both.append(w) }
         let d = adw::AlertDialog::new(Some(&t("Change the agenda")), Some(&t("One item on each line.")));
-        d.set_extra_child(Some(&scroll));
+        d.set_extra_child(Some(&both));
         d.add_responses(&[("no", &t("Cancel")), ("yes", &t("Save"))]);
         d.set_response_appearance("yes", adw::ResponseAppearance::Suggested); d.set_close_response("no");
         let u = self.ui.clone();
-        d.connect_response(Some("yes"), move |_, _| u.ask(json!({"cmd": "agenda", "agenda": prepare::items(&view)})));
+        d.connect_response(Some("yes"), move |_, _| {
+            u.ask(json!({"cmd": "agenda", "agenda": prepare::items(&view)}));
+            u.ask(json!({"cmd": "words", "words": prepare::items(&words)}));
+        });
         d.present(Some(&self.ui.win));
     }
 
