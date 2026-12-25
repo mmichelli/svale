@@ -144,14 +144,14 @@ def profile(d):
 def ready(d):
     """Before a meeting: what works is said to work, and nothing else is.  One that is not wanted is dropped."""
     rows = lambda x: {r["what"]: r for r in x["meeting"]["ready"]}; works = lambda x: {n: r["ok"] for n, r in rows(x).items()}
-    s = Station(d); c = s.c; c.until("read", lambda x: x["municipality"]); c.ask("new", title="M", agenda=["A"]); c.until("all of it", lambda x: works(x) == {"Picture from a": True, "Sound from the room": True, "Captions": True, "Server": True})
+    s = Station(d); c = s.c; c.until("read", lambda x: x["municipality"]); c.ask("new", title="M", agenda=["A"]); c.until("all of it", lambda x: works(x) == {"Picture": True, "Sound from the room": True, "Captions": True, "Server": True})
     assert "No server is chosen" in rows(c.state)["Server"]["note"]; ai = Guest(d, "assistant"); ai.ask("go", ok=False, to="ended"); c.ask("server", url="http://127.0.0.1:9", key="k" * 48); c.until("no answer", lambda x: not works(x)["Server"]); assert not c.ask("check")["result"]["ready"]
     c.ask("go", to="ended"); c.at("ended"); assert c.state["meeting"]["files"] == 0 and c.state["meeting"]["ready"] == [] and not files(d); c.ask("new", title="Ø", practice=True); c.at("idle"); c.ask("go", to="ended"); c.until("gone", lambda x: x["meeting"] is None)
     # A camera that is off and a microphone that is not there.
-    open(f"{d}/profile/profile.toml", "w").write(PROFILE.replace('source = "test"', 'source = "rtsp://127.0.0.1:9/x"').replace('sound = "test"', 'sound = "finnes-ikke"')); time.sleep(2.5); c.ask("new", title="M"); time.sleep(4); w = works(c.state); assert not w["Picture from a"] and not w["Sound from the room"], w
+    open(f"{d}/profile/profile.toml", "w").write(PROFILE.replace('source = "test"', 'source = "rtsp://127.0.0.1:9/x"').replace('sound = "test"', 'sound = "finnes-ikke"')); time.sleep(2.5); c.ask("new", title="M"); time.sleep(4); w = works(c.state); assert not w["Picture"] and not w["Sound from the room"], w
     c.ask("go", to="ended"); c.until("over", lambda x: x["meeting"]["wanted"] == "ended")
     # A room with only sound.
-    open(f"{d}/profile/profile.toml", "w").write('name = "Svaledal kommune"\nsound = "test"\n'); time.sleep(2.5); c.ask("new", title="M"); c.until("only sound", lambda x: works(x)["Sound from the room"] and "Picture from a" not in works(x)); c.go("active"); c.until("lines", lambda x: x["line_count"] > 0); assert files(d); c.go("ended")
+    open(f"{d}/profile/profile.toml", "w").write('name = "Svaledal kommune"\nsound = "test"\n'); time.sleep(2.5); c.ask("new", title="M"); c.until("only sound", lambda x: works(x)["Sound from the room"] and "Picture" not in works(x)); c.go("active"); c.until("lines", lambda x: x["line_count"] > 0); assert files(d); c.go("ended")
     return "five rooms, each told as it was"
 def run(f):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:

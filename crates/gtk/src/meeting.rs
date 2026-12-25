@@ -16,7 +16,7 @@ pub struct Page {
     says: gtk::Box, says_key: RefCell<String>,
     picture: gtk::Picture, sound: gtk::LevelBar, speech: gtk::LevelBar, silent: gtk::Label, heard: Cell<Instant>,
     go: Vec<commands::Button>, speaker: gtk::DropDown, seats: RefCell<Vec<Option<String>>>, seats_key: RefCell<String>, quiet_speaker: Cell<bool>, live_since: Cell<Option<Instant>>,
-    agenda: gtk::ListBox, agenda_key: RefCell<String>, next: commands::Button, item: Cell<Option<u64>>, finish: commands::Button, taken_back: Cell<bool>, undo: gtk::Button, from: Cell<Option<Option<u64>>>, moved: Cell<u32>, frame: gtk::AspectFrame, both: gtk::Box, right: gtk::Box, meters: [gtk::Box; 2], captions_head: gtk::Label, small: Cell<bool>,
+    agenda: gtk::ListBox, agenda_key: RefCell<String>, next: commands::Button, item: Cell<Option<u64>>, finish: commands::Button, taken_back: Cell<bool>, undo: gtk::Button, from: Cell<Option<Option<u64>>>, moved: Cell<u32>, frame: gtk::AspectFrame, both: gtk::Box, right: gtk::Box, bar: gtk::Box, states: gtk::Box, meters: [gtk::Box; 2], captions_head: gtk::Label, small: Cell<bool>,
     captions: gtk::Box, captions_scroll: gtk::ScrolledWindow, captions_key: RefCell<String>, now: RefCell<Value>,
 }
 
@@ -93,12 +93,17 @@ impl Page {
         finish.button.set_hexpand(true); finish.button.set_visible(false);
         let back = commands::icon(ui, "previous", "go-previous-symbolic", &t("Go back one item"));
         let every = commands::icon(ui, "palette", "system-search-symbolic", &t("Show all commands"));
-        for b in go.iter().map(|b| &b.button).chain([&back, &next.button, &finish.button, &every]) { bar.append(b) }
+        // What the room does, and where the agenda is: side by side, and one above the other in a small window.
+        let (states, moves) = (row(4), row(4));
+        moves.set_hexpand(true);
+        for b in &go { states.append(&b.button) }
+        for b in [&back, &next.button, &finish.button, &every] { moves.append(b) }
+        bar.append(&states); bar.append(&moves);
         let root = column(0); root.append(&band); root.append(&body); root.append(&bar);
 
         let me = Rc::new(Page { root, ui: ui.clone(), band, what, more, watching, clock, since, sign, end, ready, ready_part, words_part, ready_key: RefCell::default(), says, says_key: RefCell::default(), picture, sound, speech, silent, heard: Cell::new(Instant::now()),
             go, speaker: speaker.clone(), seats: RefCell::default(), seats_key: RefCell::default(), quiet_speaker: Cell::new(false), live_since: Cell::new(None), agenda, agenda_key: RefCell::default(), next,
-            item: Cell::new(None), finish, taken_back: Cell::new(false), undo, from: Cell::new(None), moved: Cell::new(0), frame, both, right, meters: [in_row, speech_row], captions_head: ch, small: Cell::new(false), captions, captions_scroll, captions_key: RefCell::default(), now: RefCell::new(Value::Null) });
+            item: Cell::new(None), finish, taken_back: Cell::new(false), undo, from: Cell::new(None), moved: Cell::new(0), frame, both, right, bar, states, meters: [in_row, speech_row], captions_head: ch, small: Cell::new(false), captions, captions_scroll, captions_key: RefCell::default(), now: RefCell::new(Value::Null) });
         let my = me.clone();
         speaker.connect_selected_notify(move |d| if !my.quiet_speaker.get() { if let Some(mic) = my.seats.borrow().get(d.selected() as usize) { my.ui.ask(json!({"cmd": "speaker", "mic": mic.clone().unwrap_or_default()})) } });
         let my = me.clone();
@@ -124,7 +129,10 @@ impl Page {
     /// Small enough to stand beside the minutes: how the room stands, the agenda, and the last that was said.
     pub fn small(&self, yes: bool) {
         self.small.set(yes);
-        self.both.set_orientation(if yes { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
+        let stacked = if yes { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
+        self.both.set_orientation(stacked); self.bar.set_orientation(stacked);
+        self.states.set_homogeneous(yes);
+        for b in &self.go { b.button.set_hexpand(yes) }
         self.right.set_size_request(if yes { -1 } else { SIDE }, -1);
         self.frame.set_visible(!yes); self.captions_head.set_visible(!yes); self.meters[1].set_visible(!yes);
         self.captions_scroll.set_min_content_height(if yes { 76 } else { 100 });

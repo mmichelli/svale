@@ -14,7 +14,7 @@ async function load() {
     // Only the admin key itself may see the keys.
     const l = m || now !== "links" ? null : { ...await api("/settings"), keys: await api("/keys").then(k => k.keys, () => null) };
     if (turn !== came) return;
-    if (!all) { document.head.append(el("link", { rel: "stylesheet", href: `/api/${got.slug}/style.css?bare=true` })); if (got.logo) for (const i of [$(".home img")]) { i.src = got.logo; i.className = "own"; } }
+    if (!all) { document.head.append(el("link", { rel: "stylesheet", href: `/api/${got.slug}/style.css?bare=true` })); if (got.logo) $(".home").prepend(el("img", { class: "own", src: got.logo, alt: "" })); }
     all = got; one = m; plans = p; links = l; $("#why").textContent = ""; sessionStorage.setItem("key", key); $("#lock").hidden = false; draw();
   }
   catch (e) { if (e.status === 401) { key = ""; sessionStorage.removeItem("key"); $("#why").textContent = t("key_wrong"); all = null; } else $("#why").textContent = e.message; gate.hidden = false; $(".parts").hidden = true; desk.replaceChildren(); $("#key").focus(); }

@@ -133,7 +133,7 @@ impl Key {
         if let Some(first) = name.get_mut(0..1) { first.make_ascii_uppercase() }
         // A Mac's keyboard calls it Return.
         if mac && name == "Enter" { name = "Return".into() }
-        match name.as_str() { "Space" | "Pagedown" | "Pageup" => name = t(&name), _ => {} }
+        match name.as_str() { "Space" => name = t("Space"), "Pagedown" => name = "Page Down".into(), "Pageup" => name = "Page Up".into(), _ => {} }
         let signs = if mac {
             [(self.ctrl, "\u{2303}"), (self.alt, "\u{2325}"), (self.shift, "\u{21e7}"), (self.cmd, "\u{2318}")]
         } else {

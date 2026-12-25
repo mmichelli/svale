@@ -711,7 +711,7 @@ impl Station {
     fn ready(&self) -> Vec<Value> {
         let Some(p) = self.profile.as_ref().filter(|_| self.rules.want() == State::Idle) else { return Vec::new() };
         let row = |what: String, ok: bool, fix: String| json!({"what": what, "ok": ok, "fix": if ok { String::new() } else { fix }});
-        let mut all: Vec<Value> = p.cameras.iter().map(|c| row(format!("Picture from {}", c.id), self.cameras.get(&c.id) == Some(&true), "No picture yet. See that the camera is on and connected.".into())).collect();
+        let mut all: Vec<Value> = p.cameras.iter().map(|c| row(if p.cameras.len() == 1 { "Picture".into() } else { format!("Picture from {}", c.id) }, self.cameras.get(&c.id) == Some(&true), "No picture yet. See that the camera is on and connected.".into())).collect();
         all.push(row("Sound from the room".into(), self.sounds, "Nothing is heard yet. Say something in a microphone, or check the mixer.".into()));
         all.push(row("Captions".into(), !self.model.is_empty(), "The captions are not ready yet. The meeting can begin without them.".into()));
         all.push(self.server_row());
