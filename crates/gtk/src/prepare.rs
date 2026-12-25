@@ -250,7 +250,7 @@ fn last(ui: &Rc<Ui>, into: &gtk::Box, s: &Value) {
     if a["checked"] == true { step(true, t("The captions are checked"), "", None) }
     else {
         let days = a["days"].as_i64().map_or(String::new(), |d| match d { d if d < 1 => t("They should have been checked by now."), 1 => t("Today is the last day to do it."), d => fill("{} days are left to do it.", &[&d]) });
-        step(false, t("The captions are to be checked"), &days, Some(("Check the captions", format!("{url}/rett?m={id}"))))
+        step(false, t("The captions are to be checked"), &days, Some(("Check the captions", format!("{url}/admin?m={id}"))))
     }
 }
 /// A folder, or a page in the browser.

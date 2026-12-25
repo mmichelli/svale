@@ -68,7 +68,8 @@ fn standing(app: &Shared, id: &str) -> Result<Value, Refuse> {
     let saying = app.saying.lock().unwrap().get(id).cloned();
     let sent = app.live.lock().unwrap().get(id).is_some_and(|s| !s.live.empty());
     let watching = app.viewers.lock().unwrap().get_mut(id).map_or(0, Watching::count);
-    Ok(json!({"title": m.title, "state": m.state, "began": m.began, "agenda": m.agenda, "item": m.item, "lines": lines, "saying": saying, "sent": sent, "watching": watching}))
+    let planned = app.db.plan_of(id)?.map(|p| json!({"at": p.at, "room": p.room}));
+    Ok(json!({"planned": planned, "title": m.title, "state": m.state, "began": m.began, "agenda": m.agenda, "item": m.item, "lines": lines, "saying": saying, "sent": sent, "watching": watching}))
 }
 
 // ---- the archive ----
@@ -76,7 +77,7 @@ fn standing(app: &Shared, id: &str) -> Result<Value, Refuse> {
 /// A meeting as the public has it: every time is the video's.
 fn told(m: &crate::db::Row) -> Value {
     let there = |t: u64| in_video(&m.spans, t).filter(|_| m.shown().is_some());
-    json!({"id": m.id, "title": m.title, "began": m.began, "state": m.state, "archive": m.archive,
+    json!({"id": m.id, "title": m.title, "began": m.began, "state": m.state, "archive": m.archive, "item": m.item.filter(|_| m.state != "ended"),
         "video": m.shown().map(|n| format!("/video/{}/{n}.mp4", m.id)), "captions": m.shown().map(|n| format!("/video/{}/{n}.vtt", m.id)), "length_ms": m.spans.last().map(|(_, there, long)| there + long), "captions_checked": m.captions_ok_at.is_some(),
         "agenda": m.agenda.iter().enumerate().map(|(n, i)| json!({"n": n + 1, "title": i.title, "at_ms": i.at_ms.filter(|t| !is_cut(&m.cuts, *t, *t + 1)).and_then(there)})).collect::<Vec<_>>()})
 }

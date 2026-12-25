@@ -30,7 +30,7 @@ fn about(m: &Row) -> Value {
 
 pub async fn all(State(app): State<Shared>, h: HeaderMap) -> Answer {
     let p = may(&app, &h, READ)?;
-    Ok(Json(json!({"municipality": p.name, "slug": p.slug, "keep_days": p.keep_days, "archive": p.archive, "look": p.look, "chamber_connected": app.chambers.lock().unwrap().contains_key(&p.id),
+    Ok(Json(json!({"municipality": p.name, "slug": p.slug, "keep_days": p.keep_days, "archive": p.archive, "look": p.look, "logo": crate::look::logo_at(&app, &p), "chamber_connected": app.chambers.lock().unwrap().contains_key(&p.id),
         "meetings": app.db.meetings(Some(p.id))?.iter().map(|m| { let mut v = about(m); v["tips"] = app.db.tip_count(&m.id)?.into(); Ok(v) }).collect::<Result<Vec<_>, Refuse>>()?})))
 }
 pub async fn one(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>) -> Answer {

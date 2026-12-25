@@ -1,7 +1,7 @@
 //! The pages themselves: the municipality's meetings, one meeting, and where
 //! the clerk corrects captions.  All of it is inside the program.
 use crate::{chamber::Refuse, db::Place, live::iso, look::{logo_at, TEXTS}, Shared};
-use axum::{extract::{Path, State}, http::{header, StatusCode}, response::{Html, IntoResponse, Redirect, Response}};
+use axum::{extract::{Path, RawQuery, State}, http::{header, StatusCode}, response::{Html, IntoResponse, Redirect, Response}};
 
 const BIRD: &str = r#"<img src="/web/mark.svg" alt="" width="52" height="52">"#;
 /// What the pages of one municipality have in common: its style, logo and own words.
@@ -12,7 +12,7 @@ fn own(app: &Shared, p: &Place, page: &str) -> String {
 /// Everything is the server's own: no page of ours loads or tells anybody anything.
 const RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors ";
 /// Names a municipality can't have, since they are addresses of something else.
-pub const TAKEN: &[&str] = &["api", "live", "video", "web", "m", "p", "v1", "mcp", "rett", "healthz"];
+pub const TAKEN: &[&str] = &["api", "live", "video", "web", "m", "p", "v1", "mcp", "rett", "admin", "healthz"];
 
 fn escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
 /// In one pass, so that a title with braces in it stays a title.
@@ -53,7 +53,9 @@ pub async fn meeting(State(app): State<Shared>, Path(id): Path<String>) -> Resul
     Ok(page(fill(&own(&app, &p, include_str!("../web/meeting.html")), &[("LOOK", &p.look.for_pages()), ("TITLE", &title), ("HEAD", &m.title), ("NAME", &p.name), ("SLUG", &p.slug), ("BEGAN", &m.began.to_string())]), "*", StatusCode::OK))
 }
 /// Never inside another page: a clerk could be tricked into pressing something there.
-pub async fn correct() -> Response { page(fill(include_str!("../web/correct.html"), &[]), "'none'", StatusCode::OK) }
+pub async fn admin() -> Response { page(fill(include_str!("../web/admin.html"), &[]), "'none'; frame-src 'self'", StatusCode::OK) }
+/// What the clerk's page was called before.
+pub async fn before(RawQuery(q): RawQuery) -> Redirect { Redirect::permanent(&q.map_or("/admin".into(), |q| format!("/admin?{q}"))) }
 
 pub async fn file(Path(name): Path<String>) -> Response {
     let texts;
@@ -62,7 +64,7 @@ pub async fn file(Path(name): Path<String>) -> Response {
         "common.js" => { texts = format!("const TEXT = {TEXTS};\n{}", include_str!("../web/common.js")); ("text/javascript; charset=utf-8", texts.as_bytes()) },
         "archive.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/archive.js")),
         "meeting.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/meeting.js")),
-        "correct.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/correct.js")),
+        "admin.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/admin.js")),
         "wire.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/wire.js")),
         "hls.js" => ("text/javascript; charset=utf-8", include_bytes!("../web/hls.js")),
         "font.woff2" => ("font/woff2", include_bytes!("../web/font.woff2")),

@@ -1,4 +1,4 @@
-import { $, begin, clock, day, el, get, look, marked, share, t } from "/web/common.js";
+import { $, begin, clock, day, el, get, look, marked, share, t, when } from "/web/common.js";
 import { wire } from "/web/wire.js";
 const id = location.pathname.split("/")[2], ask = new URLSearchParams(location.search), video = $("video"), find = $("#in");
 let over = false;
@@ -68,13 +68,15 @@ function showRecorded() {
     const c = m.agenda.find(c => c.n === +ask.get("sak")), to = at ?? (c?.at_ms != null ? c.at_ms / 1000 : +ask.get("t") || 0);
     if (to) video.addEventListener("loadedmetadata", () => { video.currentTime = to; }, { once: true });
   }
-  drawRecorded(); here();
+  $("#rec").append($("#agenda")); $("#agenda").hidden = !m.agenda.length; drawRecorded(); here();
 }
 
 // ---- the broadcast ----
 function stand(what) {
   $(".stand").hidden = !what; video.hidden = !!what;
-  if (what) { $(".stand strong").textContent = t(`stand_${what}`); $(".stand p").textContent = t(`stand_${what}_more`); }
+  if (!what) return;
+  const p = what === "idle" && m.now?.planned;
+  $(".stand strong").textContent = t(`stand_${what}`); $(".stand p").textContent = (p ? `${t("planned_at", { when: when(p.at) })}${p.room ? `, ${p.room}` : ""}. ` : "") + t(`stand_${what}_more`);
 }
 function stop() { if (hls) { hls.destroy(); hls = null; } else if (live && video.src) video.removeAttribute("src"); live = false; }
 // A player that mends itself after a fault stands still until it is asked to go on.  One that the watcher stopped is left alone.
@@ -99,16 +101,24 @@ function unstick() {
   if (!live || (video.paused && !video.error) || video.currentTime !== stood.at) { stood = { at: video.currentTime, since: Date.now() }; return; }
   if (Date.now() - stood.since > 6000) { stop(); stood = { at: -1, since: Date.now() }; }
 }
+/** What the meeting deals with, beside the video for as long as nothing is recorded. */
+let listed = "";
+function drawAgenda() {
+  const { agenda, item, began } = m.now, key = JSON.stringify([agenda, item, document.documentElement.lang]); if (key === listed) return; listed = key;
+  $("#agenda").hidden = !agenda.length;
+  $(".cases").replaceChildren(...agenda.map((c, n) => el("li", { class: n + 1 === item && "here", "aria-current": n + 1 === item && "true" }, el("span", {}, c.at_ms == null ? el("i", {}, n + 1) : el("time", {}, day(began + c.at_ms, { hour: "2-digit", minute: "2-digit" })), el("b", {}, c.title)))));
+}
 function drawLive() {
   const c = m.now.agenda[m.now.item - 1], on = c ? t("on_item", { n: m.now.item, title: c.title }) : "";
   if ($("#item").textContent !== on) $("#item").textContent = on;
   const box = $(".now"); const s = live && m.now.saying?.text ? m.now.saying : m.now.lines.at(-1);
   const text = s ? `${s.speaker}|${s.text}` : ""; if (text && text === said) return; said = text;
+  const old = m.now.lines.filter(l => l !== s).slice(-2); $(".before").replaceChildren(...old.map(l => el("p", {}, l.text)));
   box.replaceChildren(...(s ? [el("b", {}, s.speaker || t("unknown")), s.text] : [t("captions_soon")]));
 }
 async function step() {
   try {
-    m ??= {}; const n = await get(`/live/${id}/now.json`); away = false; Object.assign(m, { now: n });
+    m ??= {}; const n = await get(`/live/${id}/now.json`); away = false; Object.assign(m, { now: n }); drawAgenda();
     if (n.state === "ended") {
       const r = await get(`/api/meeting/${id}`); Object.assign(m, r); $("#live").hidden = $("#badge").hidden = true; if (r.video) { showRecorded(); return; }
       stop(); stand(r.archive ? "soon" : "over"); over = !r.archive; return;

@@ -3,7 +3,7 @@
 //! that everything can be read whatever colour is chosen.
 use svale_core::colour::{contrast, hex, mix, rgb, until_seen, Rgb, BLACK, WHITE};
 use crate::{chamber::{may, Refuse, READ}, db::{hash, Place}, public::gone, Shared};
-use axum::{body::Bytes, extract::{Path, State}, http::{header, HeaderMap, StatusCode}, response::{IntoResponse, Response}, Json};
+use axum::{body::Bytes, extract::{Path, Query, State}, http::{header, HeaderMap, StatusCode}, response::{IntoResponse, Response}, Json};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -53,11 +53,14 @@ impl Look {
     /// What the pages' own scripts need to know.
     pub fn for_pages(&self) -> String { let mut v = json!(self); if let Some(o) = v.as_object_mut() { o.remove("css"); o.remove("colour"); } v.to_string() }
 
-    pub fn style(&self) -> String {
+    /// The colour behind white words, on the pages and in the video.
+    pub fn banner(&self) -> Option<String> { self.colour.as_deref().and_then(rgb).map(|c| hex(light(c).back)) }
+    /// With another colour in its place, for one who only wants to see it.
+    pub fn style(&self, instead: Option<Rgb>) -> String {
         let mut out = String::new();
-        if let Some(c) = self.colour.as_deref().and_then(rgb) {
+        if let Some(c) = instead.or_else(|| self.colour.as_deref().and_then(rgb)) {
             let (l, d) = (light(c), dark(c));
-            out += &format!(":root {{ --brand: {}; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), l.vars(), d.vars());
+            out += &format!(":root {{ --brand: {}; --head: {}; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), hex(l.back), l.vars(), d.vars());
         }
         out + &self.css
     }
@@ -80,9 +83,15 @@ fn dark(c: Rgb) -> Shades { shades(c, NIGHT, WHITE) }
 
 // ---- what is asked for ----
 
-pub async fn style(State(app): State<Shared>, Path(slug): Path<String>) -> Result<Response, Refuse> {
+#[derive(Deserialize)]
+pub struct Try { colour: Option<String>, #[serde(default)] bare: bool }
+pub async fn style(State(app): State<Shared>, Path(slug): Path<String>, Query(q): Query<Try>) -> Result<Response, Refuse> {
     let p = app.db.place(&slug)?.ok_or_else(gone)?;
-    Ok(([(header::CONTENT_TYPE, "text/css; charset=utf-8"), (header::CACHE_CONTROL, "public, max-age=60"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], p.look.style()).into_response())
+    Ok(([(header::CONTENT_TYPE, "text/css; charset=utf-8"), (header::CACHE_CONTROL, "public, max-age=60"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")],  {
+        // The clerk's own page takes the colour only: styles made for the public could hide something there.
+        let look = if q.bare { Look { css: String::new(), ..p.look } } else { p.look };
+        look.style(q.colour.and_then(|c| rgb(&format!("#{c}"))))
+    }).into_response())
 }
 pub async fn logo(State(app): State<Shared>, Path(slug): Path<String>) -> Result<Response, Refuse> {
     let p = app.db.place(&slug)?.ok_or_else(gone)?;
@@ -152,7 +161,7 @@ mod tests {
         for bad in [json!({"colour": "red"}), json!({"colour": "#12345G"}), json!({"color": "#123456"}), json!({"texts": {"nb": {"nope": "x"}}}), json!({"texts": {"se": {"live": "x"}}}), json!({"languages": {"nb": "x"}}),
             json!({"links": [{"text": "x", "url": "javascript:alert(1)"}]}), json!({"css": "x".repeat(50_001)})] { assert!(look(bad.clone()).is_err(), "{bad}") }
         let good = look(json!({"colour": "#00663C", "languages": {"se": "Davvisámegiella"}, "texts": {"se": {"live": "Njuolga"}, "nb": {"live": "Direkte"}}, "links": [{"text": "Tilgjengelighet", "url": "https://uustatus.no"}]})).unwrap();
-        assert!(good.suggestions && good.style().contains("--brand: #00663C"));
+        assert!(good.suggestions && good.style(None).contains("--brand: #00663C"));
         assert!([&b"<?xml version=\"1.0\"?><svg/>"[..], b"\x89PNG\r\n\x1a\n"].iter().all(|b| kind(b).is_some()) && kind(b"<html>").is_none() && kind(b"").is_none());
     }
 }

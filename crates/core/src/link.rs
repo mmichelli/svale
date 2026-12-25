@@ -66,6 +66,8 @@ pub enum FromServer {
     /// The next meetings in the timetable, all of them each time.
     Plans { plans: Vec<Plan> },
     After(After),
+    /// The colour of the municipality's pages, dark enough for white words on it; none for Svale's own.
+    Colour { colour: Option<String> },
     /// Something an outside system asks of the chamber: a command as a window
     /// gives it.  It never counts as the clerk's.
     Ask { id: u64, what: serde_json::Value },

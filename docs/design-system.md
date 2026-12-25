@@ -66,6 +66,15 @@ in capitals over a heading, no arrows after a link. What is chosen, or is now, i
 filled with one plain colour and set in bold. A thin line may part the rows of a
 list.
 
+## The pages
+
+The municipality's colour is a band across the top, the same by day and by night, and the logo stands on
+white in it. The first page opens with one meeting: the one that is on, or the next. A meeting has its
+agenda beside the picture before and during, and beneath it afterwards, when what was said takes that place.
+The clerk's page opens with what waits for somebody. A colour or a logo is seen in the public's own page
+before it is used. The same colour is behind the speaker's name and the words of a pause in the video,
+unless the room's profile has pictures of its own.
+
 ## Room
 
 The agenda is what the clerk works with, and has most of the room. The picture,

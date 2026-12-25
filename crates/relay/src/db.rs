@@ -414,6 +414,8 @@ fn plan(r: &rusqlite::Row) -> R<Plan> {
 /// The timetable.
 impl Db {
     pub fn plan(&self, id: i64) -> R<Option<Plan>> { self.lock().query_row(&format!("SELECT {PLAN} FROM plans WHERE id=?"), [id], plan).optional() }
+    /// The one that became this meeting.
+    pub fn plan_of(&self, meeting: &str) -> R<Option<Plan>> { self.lock().query_row(&format!("SELECT {PLAN} FROM plans WHERE meeting=? LIMIT 1"), [meeting], plan).optional() }
     /// Those from `since` on, the first one first.
     pub fn plans(&self, place: i64, since: u64) -> R<Vec<Plan>> {
         let c = self.lock();

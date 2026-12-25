@@ -54,7 +54,7 @@ def main():
     wait("The room", connect)
     print(f"""
 The public's page     {url}/svaledal
-The office            {url}/rett
+The office            {url}/admin
   its admin key       {admin}
 
 The clerk's window opens now. Press "Gjør klar", then "Start sendingen", and watch the public's page.

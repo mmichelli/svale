@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{TITLE}}</title><meta name="description" content="Møter i {{NAME}}: se direkte, finn igjen punkter på agendaen og søk i det som er sagt."><link rel="icon" href="/web/icon.svg"><link rel="stylesheet" href="/web/app.css"><!--STYLE--></head>
-<body><a class="skip" href="#main" data-t="skip">Hopp til innholdet</a><div class="page">
-<header class="bar"><a class="home" href="/{{SLUG}}">{{BIRD}}<span>{{NAME}}</span></a><div class="tongues"></div></header>
-<main id="main"><h1 data-t="meetings">Møter</h1>
+<body><a class="skip" href="#main" data-t="skip">Hopp til innholdet</a><header class="bar"><div class="inner"><a class="home" href="/{{SLUG}}">{{BIRD}}<span>{{NAME}}</span></a><div class="tongues"></div></div></header>
+<div class="page"><main id="main"><h1 class="hid" data-t="meetings">Møter</h1>
+<p id="trouble" role="status"></p><section id="now" class="hero" hidden></section>
 <form class="find" role="search"><label for="q" data-t="search_label">Søk i alt som er sagt</label><input id="q" type="search" autocomplete="off" enterkeyhint="search"><button class="do" data-t="search">Søk</button><button class="do quiet" type="button" id="clear" data-t="clear" hidden>Vis alle møter</button></form>
-<p id="trouble" role="status"></p><section id="coming" hidden></section><div id="out" aria-live="polite"></div><noscript><p>Siden trenger JavaScript for å vise møtene.</p></noscript></main></div>
+<section id="coming" hidden></section><div id="out" aria-live="polite"></div><noscript><p>Siden trenger JavaScript for å vise møtene.</p></noscript></main></div>
 <script type="module" src="/web/archive.js"></script></body></html>

@@ -18,7 +18,7 @@ docker compose exec svale svale-relay add svaledal "Svaledal kommune"
 
 **Person:** the last command shows two keys, only this once. Put them where the municipality keeps its
 passwords. The *chamber key* goes into the window in the chamber. The *admin key* opens
-`https://moter.kommune.no/rett`, where captions are corrected. A lost key is replaced with
+`https://moter.kommune.no/admin`, where the meetings, the timetable, the look of the pages and all connections are kept. A lost key is replaced with
 `svale-relay keys svaledal`, which stops both old ones.
 
 See that it works: `https://moter.kommune.no/healthz` says `"ok":true`, and
@@ -57,7 +57,22 @@ and leaves recordings and setup.
 
 ## 3. With an assistant
 
-`svale-mcp` lets an assistant that speaks the Model Context Protocol do step 1, 2, 4 and 5 with you, and
+There are two to connect: the server, and the computer in the chamber. Each can be used without the other.
+
+**The server.** **Person:** open `https://moter.kommune.no/admin`, go to **Tilkoblinger** and press **Koble til
+en assistent**. Choose what it may do; approving captions, withdrawing meetings and changing settings are
+off until you choose them. The page then shows what to paste into the assistant's settings:
+
+```json
+{ "mcpServers": { "svale": { "type": "http", "url": "https://moter.kommune.no/mcp", "headers": { "Authorization": "Bearer THE-KEY" } } } }
+```
+
+The assistant sees only the tools its key may use. **Koble fra** makes the key worth nothing at once. An
+assistant that is to administer everything, also other keys, needs the admin key itself in that place.
+An assistant that can only sign in through a web page (OAuth) can't be connected yet. Everything is also
+an ordinary web API, described at `/v1/openapi.json`.
+
+**The chamber.** `svale-mcp` lets an assistant that speaks the Model Context Protocol do step 1, 2, 4 and 5 with you, and
 help during a meeting. In the assistant's settings:
 
 ```json

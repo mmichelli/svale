@@ -2,7 +2,7 @@
 use crate::{door::Knock, helper::Helper, store::{write_whole, Item, Meeting, Recording, Store}, uplink::{self, Address, Heard, Uplink}, visca};
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, sync::mpsc, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
-use svale_core::{captions::{pause_mark, Segment}, director::{Director, Shot}, engine, hearing::{self, Words}, link::{FromChamber, FromServer, Plan}, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
+use svale_core::{captions::{pause_mark, Segment}, colour::{hex, rgb}, director::{Director, Shot}, engine, hearing::{self, Words}, link::{FromChamber, FromServer, Plan}, media, meeting::{Asked, Command, Mode, State, Station as Rules, Who}, profile::{self, Problem, Profile}};
 
 pub enum Msg { Door(Knock), Media(u32, Option<media::Event>), Engine(u32, Option<engine::Event>), Camera(String, Result<(), String>), Server(u32, Heard), Sent(String, String, Result<(), String>) }
 
@@ -55,7 +55,7 @@ pub struct Station {
     /// Sound given to the engine and not yet answered for, and the pieces it is to answer.
     held: VecDeque<engine::Do>, pieces: VecDeque<(u64, u64)>, answered_to: u64, spoke: Vec<(u64, String)>,
     director: Director, cameras: BTreeMap<String, bool>, mic: bool, visca_no: u32,
-    trouble: BTreeMap<&'static str, String>, sound_at: Instant, loud_at: Option<Instant>, sounds: bool, quiet: bool, server_up: bool, relay: Relay, older: Vec<Meeting>, plans: Vec<Plan>, behind: u64, dirty: bool, begun: Instant, quit: bool,
+    trouble: BTreeMap<&'static str, String>, sound_at: Instant, loud_at: Option<Instant>, sounds: bool, quiet: bool, server_up: bool, relay: Relay, older: Vec<Meeting>, plans: Vec<Plan>, colour: Option<String>, behind: u64, dirty: bool, begun: Instant, quit: bool,
 }
 
 fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }
@@ -77,6 +77,7 @@ impl Station {
     pub fn new(dir: PathBuf, profile: Option<PathBuf>, engine_cmd: Option<String>, tx: mpsc::Sender<Msg>) -> Station {
         let store = Store { dir: dir.clone() };
         let plans = store.plans();
+        let colour = store.colour();
         let boot = boot();
         // A meeting that had not ended goes on.
         let mut all = store.all();
@@ -90,7 +91,7 @@ impl Station {
         let mut s = Station { profile_dir: profile.unwrap_or_else(|| dir.join("profile")), store, profile: None, problems: Vec::new(), read_at: None, engine_cmd, tx, guests: BTreeMap::new(), meeting, rules, lines, saying: String::new(),
             media: None, media_no: 0, media_fall: None, encoder: String::new(), engine: None, engine_no: 0, engine_fall: None, model: String::new(),
             held: VecDeque::new(), pieces: VecDeque::new(), answered_to: 0, spoke: Vec::new(), director: Director::default(), cameras: BTreeMap::new(), mic: false, visca_no: 0,
-            trouble: BTreeMap::new(), sound_at: Instant::now(), loud_at: None, sounds: false, quiet: false, server_up: false, relay: Relay::default(), older, plans, behind: 0, dirty: true, begun: Instant::now(), quit: false };
+            trouble: BTreeMap::new(), sound_at: Instant::now(), loud_at: None, sounds: false, quiet: false, server_up: false, relay: Relay::default(), older, plans, colour, behind: 0, dirty: true, begun: Instant::now(), quit: false };
         s.read_profile();
         if let Some(to) = Address::read(&dir) { s.connect(to) }
         s
@@ -202,7 +203,7 @@ impl Station {
                 let to = Address::new(&text("url"), &text("key"))?;
                 to.keep(&self.store.dir).map_err(|e| format!("The server's address can't be saved: {e}."))?;
                 // Another municipality has another timetable.
-                if self.relay.to.as_ref().is_some_and(|old| *old != to) { self.plans.clear(); let _ = self.store.keep_plans(&[]); }
+                if self.relay.to.as_ref().is_some_and(|old| *old != to) { self.plans.clear(); let _ = self.store.keep_plans(&[]); self.colour = None; let _ = self.store.keep_colour(&None); }
                 self.connect(to);
             }
             "profile" => {
@@ -296,7 +297,7 @@ impl Station {
         let file = |f: &Option<PathBuf>| f.as_ref().map(|f| self.profile_dir.join(f));
         let setup = media::Setup { cameras: p.cameras.iter().map(|c| media::Source { id: c.id.clone(), source: c.source.clone() }).collect(), sound: p.sound.clone(),
             recordings: self.store.folder(&m.id), meeting: "opptak".into(), logo: p.logo.as_ref().map(|l| media::Logo { file: self.profile_dir.join(&l.file), x: l.x, y: l.y, opacity: l.opacity }),
-            recess: file(&p.slates.recess), closed: file(&p.slates.closed_session), server: self.relay.stream.as_ref().filter(|(id, _)| *id == m.id).map(|(_, s)| s.clone()), kbit: 3000, base_ms: self.time() };
+            recess: file(&p.slates.recess), closed: file(&p.slates.closed_session), server: self.relay.stream.as_ref().filter(|(id, _)| *id == m.id).map(|(_, s)| s.clone()), kbit: 3000, base_ms: self.time(), colour: self.colour.clone() };
         self.media_no += 1;
         let (no, tx) = (self.media_no, self.tx.clone());
         match Helper::start(&beside("svale-media"), &[], move |e| { let _ = tx.send(Msg::Media(no, e)); }) {
@@ -472,7 +473,8 @@ impl Station {
         let named = self.director.speaking().and_then(|m| self.name_of(m));
         let svg = named.filter(|_| self.rules.want() == State::Active).map_or(String::new(), |(name, title)| {
             let own = p.lower_third.as_ref().and_then(|f| std::fs::read_to_string(self.profile_dir.join(f)).ok());
-            profile::lower_third(own.as_deref().unwrap_or(PLAIN_BANNER), &name, &title)
+            let plain = self.colour.as_ref().map_or(PLAIN_BANNER.into(), |c| PLAIN_BANNER.replace("#1B2F5B", c).replace("#D0E2F2", "#FFFFFF"));
+            profile::lower_third(own.as_deref().unwrap_or(&plain), &name, &title)
         });
         m.tell(&media::Do::Banner { svg });
         m.tell(&media::Do::Gain { db: seat.map_or(0.0, |s| s.gain_offset_db) });
@@ -527,6 +529,12 @@ impl Station {
             }
             Heard::Said(FromServer::Viewers { count }) => self.relay.viewers = count,
             Heard::Said(FromServer::After(a)) => self.relay.after = Some(a),
+            Heard::Said(FromServer::Colour { colour }) => {
+                // It goes into a drawing, so only what is a colour does.
+                self.colour = colour.and_then(|c| rgb(&c)).map(hex);
+                if let Err(e) = self.store.keep_colour(&self.colour) { eprintln!("svale-service: the colour can't be kept: {e}") }
+                self.show();
+            }
             Heard::Said(FromServer::Plans { plans }) => {
                 if let Err(e) = self.store.keep_plans(&plans) { eprintln!("svale-service: the timetable can't be kept: {e}") }
                 self.plans = plans;
@@ -683,7 +691,7 @@ impl Station {
             "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item, "words": m.words, "practice": m.practice,
                 "files": m.recordings.len(), "to_send": m.to_send().count(), "since": m.since, "delivered": m.delivered, "folder": self.store.folder(&m.id), "ready": self.ready(), "plan": m.plan, "at": m.at, "after": self.relay.after.as_ref().filter(|a| a.meeting == m.id)})),
             "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
-            "quiet": self.quiet, "plans": self.coming(),
+            "quiet": self.quiet, "plans": self.coming(), "colour": self.colour,
             "municipality": self.profile.as_ref().map(|p| &p.name), "problems": self.problems, "profile_folder": self.profile_dir,
             "seats": self.profile.as_ref().map(|p| p.seats.iter().map(|s| json!({"mic": s.mic_id, "name": s.speaker_name, "title": s.title_or_party})).collect::<Vec<_>>()),
             "speaking": self.director.speaking(), "cameras": self.cameras, "microphone": self.mic, "encoder": self.encoder, "model": self.model, "behind_ms": self.behind,

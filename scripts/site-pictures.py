@@ -17,7 +17,7 @@ def pictures(d):
         subprocess.run(["node", "--input-type=module", "-e", f'''import {{ browser, sleep }} from "{ROOT}/tests/browser.mjs"; const b = await browser();
 const seek = t => t.js(() => new Promise(r => {{ const v = document.querySelector("video"); v.pause(); v.onseeked = () => setTimeout(r, 700); v.currentTime = 11; }}));
 const p = await b.tab("{r.url()}/m/{id}?lang=nb", {{ height: 900 }}); await p.until("video", () => document.querySelector("video").readyState > 2); await seek(p); await p.shot("{d}/public.png");
-const c = await b.tab("{r.url()}/rett?lang=nb&m={id}", {{ height: 900 }}); await c.until("gate", () => document.activeElement.id === "key"); await c.type("{r.admin}"); await c.key("Enter"); await c.until("lines", () => document.querySelector(".fix textarea") && document.querySelector("video").readyState > 0); await seek(c); await c.shot("{d}/correct.png"); await b.close(); process.exit(0);'''], check=True, timeout=60)
+const c = await b.tab("{r.url()}/admin?lang=nb&m={id}", {{ height: 900 }}); await c.until("gate", () => document.activeElement.id === "key"); await c.type("{r.admin}"); await c.key("Enter"); await c.until("lines", () => document.querySelector(".fix textarea") && document.querySelector("video").readyState > 0); await seek(c); await c.shot("{d}/correct.png"); await b.close(); process.exit(0);'''], check=True, timeout=60)
         for n in ("clerk", "public", "correct"): subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{d}/{n}.png", "-c:v", "libwebp", "-quality", "88", f"{OUT}/{n}.webp"], check=True)
     finally: shut(w); screen.close()
     return "three pictures"

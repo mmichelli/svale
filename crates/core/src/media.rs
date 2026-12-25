@@ -20,6 +20,8 @@ pub struct Setup {
     #[serde(default = "bitrate")] pub kbit: u32,
     /// The meeting's time when this helper starts; every time it gives counts from the meeting's beginning.
     #[serde(default)] pub base_ms: u64,
+    /// Behind the words of a slate, `#RRGGBB`; Svale's own without it.
+    #[serde(default)] pub colour: Option<String>,
 }
 fn bitrate() -> u32 { 3000 }
 

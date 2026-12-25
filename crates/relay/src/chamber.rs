@@ -43,7 +43,7 @@ async fn talk(app: Shared, place: Place, ws: WebSocket) {
     app.chambers.lock().unwrap().insert(place.id, OnLine { tx: tx.clone(), no });
     let mut beat = tokio::time::interval(Duration::from_secs(10));
     let mut heard = tokio::time::Instant::now();
-    let (mut planned, mut last) = (None, None);
+    let (mut planned, mut last, mut painted) = (None, None, None);
     loop {
         tokio::select! {
             m = rx.recv() => { let Some(m) = m else { break }; if out.send(Message::text(serde_json::to_string(&m).unwrap_or_default())).await.is_err() { break } }
@@ -53,6 +53,10 @@ async fn talk(app: Shared, place: Place, ws: WebSocket) {
                 // Looked up each time, and told when it is another: nothing that changes it has to think of the chamber.
                 match crate::timetable::next(&app, &place) {
                     Ok(plans) => if planned.as_ref() != Some(&plans) && tx.try_send(FromServer::Plans { plans: plans.clone() }).is_ok() { planned = Some(plans) },
+                    Err(e) => eprintln!("svale-relay: {}: {e}", place.slug),
+                }
+                match app.db.place(&place.slug) {
+                    Ok(p) => { let colour = p.and_then(|p| p.look.banner()); if painted.as_ref() != Some(&colour) && tx.try_send(FromServer::Colour { colour: colour.clone() }).is_ok() { painted = Some(colour) } }
                     Err(e) => eprintln!("svale-relay: {}: {e}", place.slug),
                 }
                 match after(&app, &place) {

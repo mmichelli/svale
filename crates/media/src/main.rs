@@ -18,8 +18,9 @@ use source::{Source, What, CHUNK, FPS};
 use std::{collections::HashMap, io::{BufRead, Write}, sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex}, thread, time::{Duration, Instant}};
 use svale_core::{media::{encode, Do, Event, Server, Setup}, meeting::Mode};
 
-fn slate(words: &str) -> String {
-    format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#14324a"/><text x="640" y="380" font-family="sans-serif" font-size="64" fill="#ffffff" text-anchor="middle">{words}</text></svg>"##)
+fn slate(words: &str, colour: Option<&str>) -> String {
+    let back = colour.unwrap_or("#1B2F5B");
+    format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="{back}"/><text x="640" y="380" font-family="sans-serif" font-size="64" fill="#ffffff" text-anchor="middle">{words}</text></svg>"##)
 }
 const EMPTY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"/>"#;
 
@@ -320,8 +321,8 @@ fn work(say: Say) -> Result<()> {
     if !missing.is_empty() { bail!("GStreamer is missing parts Svale needs: {}", missing.join("; ")) }
     std::fs::create_dir_all(&setup.recordings).with_context(|| format!("{} can't be made", setup.recordings.display()))?;
 
-    let still = |file: Option<&std::path::PathBuf>, words: &str| source::still(file.map(|f| f.as_path()), &slate(words)).or_else(|e| {
-        say.send(Event::Trouble { what: format!("{e:#}") })?; source::still(None, &slate(words)) });
+    let still = |file: Option<&std::path::PathBuf>, words: &str| source::still(file.map(|f| f.as_path()), &slate(words, setup.colour.as_deref())).or_else(|e| {
+        say.send(Event::Trouble { what: format!("{e:#}") })?; source::still(None, &slate(words, setup.colour.as_deref())) });
     let slates = [still(setup.recess.as_ref(), "Møtet har pause")?, still(setup.closed.as_ref(), "Møtet er lukket")?, still(None, "Venter på bilde")?];
 
     let gate: Shared = Arc::new(Mutex::new(Gate { mode: Mode::Shut, look: false, file: None, stream: None, on: setup.cameras.first().map_or(String::new(), |c| c.id.clone()) }));
