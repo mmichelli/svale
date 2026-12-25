@@ -17,6 +17,10 @@ const LOW: u64 = 4 << 30;
 const HELD: usize = 10 * 60 * 100;
 /// How many lines the server is sent at a time.
 const LINES: usize = 200;
+/// Louder than this is sound from the room, and not only the noise of an open line, in dBFS.
+const SOUND: f64 = -55.0;
+/// How long after it was last heard the sound still counts as working.
+const HEARD: Duration = Duration::from_secs(60);
 /// A recording the server has is kept here this long as well, if there is room.
 const KEEP_MS: u64 = 30 * 24 * 3600 * 1000;
 
@@ -45,7 +49,7 @@ pub struct Station {
     /// Sound given to the engine and not yet answered for, and the pieces it is to answer.
     held: VecDeque<engine::Do>, pieces: VecDeque<(u64, u64)>, answered_to: u64, spoke: Vec<(u64, String)>,
     director: Director, cameras: BTreeMap<String, bool>, mic: bool, visca_no: u32,
-    trouble: BTreeMap<&'static str, String>, sound_at: Instant, quiet: bool, server_up: bool, relay: Relay, older: Vec<Meeting>, behind: u64, dirty: bool, begun: Instant, quit: bool,
+    trouble: BTreeMap<&'static str, String>, sound_at: Instant, loud_at: Option<Instant>, sounds: bool, quiet: bool, server_up: bool, relay: Relay, older: Vec<Meeting>, behind: u64, dirty: bool, begun: Instant, quit: bool,
 }
 
 fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }
@@ -74,12 +78,12 @@ impl Station {
         for m in all.iter_mut().filter(|m| !m.ended()) { m.kept.want = State::Ended; for r in &mut m.recordings { r.closed = true } let _ = store.save(m); }
         let older = all.into_iter().filter(|m| !m.delivered || m.recordings.iter().any(|r| !r.cleared)).collect();
         let rules = meeting.as_ref().map_or_else(|| Rules::new(&boot), |m| Rules::resumed(&m.kept, &boot));
-        if let Some(m) = &mut meeting { m.kept = rules.kept(); for r in &mut m.recordings { r.closed = true } let _ = store.save(m); }
+        if let Some(m) = &mut meeting { if m.kept.want != rules.want() { m.since = Some(now_ms()) } m.kept = rules.kept(); for r in &mut m.recordings { r.closed = true } let _ = store.save(m); }
         let lines = meeting.as_ref().map_or(Vec::new(), |m| store.lines(&m.id));
         let mut s = Station { profile_dir: profile.unwrap_or_else(|| dir.join("profile")), store, profile: None, problems: Vec::new(), read_at: None, engine_cmd, tx, guests: BTreeMap::new(), meeting, rules, lines, saying: String::new(),
             media: None, media_no: 0, media_fall: None, encoder: String::new(), engine: None, engine_no: 0, engine_fall: None, model: String::new(),
             held: VecDeque::new(), pieces: VecDeque::new(), answered_to: 0, spoke: Vec::new(), director: Director::default(), cameras: BTreeMap::new(), mic: false, visca_no: 0,
-            trouble: BTreeMap::new(), sound_at: Instant::now(), quiet: false, server_up: false, relay: Relay::default(), older, behind: 0, dirty: true, begun: Instant::now(), quit: false };
+            trouble: BTreeMap::new(), sound_at: Instant::now(), loud_at: None, sounds: false, quiet: false, server_up: false, relay: Relay::default(), older, behind: 0, dirty: true, begun: Instant::now(), quit: false };
         s.read_profile();
         if let Some(to) = Address::read(&dir) { s.connect(to) }
         s
@@ -228,11 +232,12 @@ impl Station {
     fn new_meeting(&mut self, title: String, agenda: Vec<Item>, words: Vec<String>, practice: bool) -> Result<(), String> {
         self.rules = Rules::new(&boot());
         let began = now_ms();
-        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, words, practice, recordings: Vec::new(), delivered: false };
+        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, words, since: Some(began), practice, recordings: Vec::new(), delivered: false };
         self.store.save(&m)?;
         self.older.extend(self.meeting.replace(m));
         self.director = Director::default();
         self.lines.clear(); self.spoke.clear(); self.forget_sound(); self.answered_to = 0;
+        (self.loud_at, self.sounds) = (None, false);
         // The helper is told which meeting it records when it starts.
         self.media_no += 1;
         if let Some(old) = self.media.take() { old.end(Duration::from_secs(6)) }
@@ -247,6 +252,8 @@ impl Station {
             Asked::Offered => Ok(json!({"offered": true})),
             told => {
                 let at = self.time();
+                if to == State::Active { self.trouble.remove("quiet"); }
+                if let Some(m) = &mut self.meeting { m.since = Some(now_ms()) }
                 if let (State::Active, Some(m)) = (to, &mut self.meeting) { svale_core::agenda::begin(&mut m.agenda, m.item, Some(at)) }
                 // On disk before anybody acts on it.  Going off air goes ahead even when the disk refuses.
                 if let Err(e) = self.keep() { if to == State::Active { self.rules = before; let _ = self.keep(); return Err(e) } self.trouble.insert("disk", e); }
@@ -317,7 +324,9 @@ impl Station {
             }
             Sound { at_ms, pcm } => { self.engine_do(engine::Do::Sound { at_ms, pcm }); return }
             Preview { jpeg } => { self.watchers(&json!({"preview": jpeg})); return }
-            Level { input, speech } => { if speech > -50.0 { self.sound_now() } self.watchers(&json!({"level": {"input": input, "speech": speech}})); return }
+            Level { input, speech } => { if speech > -50.0 { self.sound_now() }
+                if input > SOUND { self.loud_at = Some(Instant::now()) }
+                self.watchers(&json!({"level": {"input": input, "speech": speech}})); return }
             Server { up } => self.server_up = up,
             Camera { id, up } => { self.cameras.insert(id, up); }
             Microphone { up } => self.mic = up,
@@ -597,6 +606,8 @@ impl Station {
             if still > QUIET_ASK && !self.quiet { self.quiet = true; self.dirty = true }
             if still > QUIET_RECESS { let _ = self.go(Who::Outside, State::Recess); self.sound_now(); self.trouble.insert("quiet", "Nothing was said for 15 minutes, so the room went to recess.".into()); }
         }
+        let sounds = self.loud_at.is_some_and(|t| t.elapsed() < HEARD);
+        if sounds != self.sounds { self.sounds = sounds; self.dirty = true }
         if (self.begun.elapsed().as_millis() / 100).is_multiple_of(20) {
             self.read_profile();
             let left = fs4::available_space(&self.store.dir);
@@ -642,7 +653,7 @@ impl Station {
         let m = self.meeting.as_ref();
         json!({
             "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item, "words": m.words, "practice": m.practice,
-                "files": m.recordings.len(), "to_send": m.to_send().count()})),
+                "files": m.recordings.len(), "to_send": m.to_send().count(), "since": m.since, "delivered": m.delivered, "folder": self.store.folder(&m.id), "ready": self.ready()})),
             "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
             "quiet": self.quiet,
             "municipality": self.profile.as_ref().map(|p| &p.name), "problems": self.problems, "profile_folder": self.profile_dir,
@@ -653,13 +664,30 @@ impl Station {
         })
     }
 
+    /// Before a meeting begins: whether its picture, sound, captions and server really work.
+    fn ready(&self) -> Vec<Value> {
+        let Some(p) = self.profile.as_ref().filter(|_| self.rules.want() == State::Idle) else { return Vec::new() };
+        let row = |what: String, ok: bool, fix: String| json!({"what": what, "ok": ok, "fix": if ok { String::new() } else { fix }});
+        let mut all: Vec<Value> = p.cameras.iter().map(|c| row(format!("Picture from {}", c.id), self.cameras.get(&c.id) == Some(&true), "No picture yet. See that the camera is on and connected.".into())).collect();
+        all.push(row("Sound from the room".into(), self.sounds, "Nothing is heard yet. Say something in a microphone, or check the mixer.".into()));
+        all.push(row("Captions".into(), !self.model.is_empty(), "The captions are not ready yet. The meeting can begin without them.".into()));
+        all.push(self.server_row());
+        all
+    }
+    /// To have no server is a choice, and not a fault.
+    fn server_row(&self) -> Value {
+        let (chosen, up) = (self.relay.to.is_some(), self.relay.up);
+        let note = if chosen { "" } else { "No server is chosen. The meeting is recorded here, and nothing is sent." };
+        let fix = if !chosen || up { "" } else { "The server does not answer, so the public sees nothing. The meeting is recorded here, and Svale keeps trying." };
+        json!({"what": "Server", "ok": !chosen || up, "note": note, "fix": fix, "why": self.relay.why})
+    }
+
     /// Whether this computer is ready for a meeting: each thing, and what to do about it.
     fn check(&self) -> Value {
         let mut all = Vec::new();
         let mut say = |what: &str, ok: bool, fix: String| all.push(json!({"what": what, "ok": ok, "fix": if ok { String::new() } else { fix }}));
         say("profile", self.profile.is_some() && self.problems.is_empty(), if self.problems.is_empty() { format!("Write {}.", self.profile_dir.join(profile::FILE).display()) } else { self.problems.iter().map(|p| if p.at.is_empty() { p.fix.clone() } else { format!("{}: {}", p.at, p.fix) }).collect::<Vec<_>>().join("\n") });
         // Without a profile that has been said already.
-        if self.profile.is_some() { say("cameras", self.profile.as_ref().is_some_and(|p| !p.cameras.is_empty()), "Add a [[camera]] with an id and a source to the profile.".into()); }
         for n in ["svale-media", "svale-engine"] { say(n, beside(n).is_file(), format!("{} is missing. Install Svale again.", beside(n).display())) }
         let lacks = std::process::Command::new(beside("svale-media")).arg("--check").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
         say("picture and sound", lacks.is_empty(), format!("Install what is missing: {lacks}"));
@@ -667,6 +695,9 @@ impl Station {
         say("speech model", self.engine_cmd.is_some() || models.join("silero_vad.onnx").is_file(), format!("Fetch the Norwegian speech model into {}.", models.display()));
         let left = fs4::available_space(&self.store.dir).unwrap_or(0);
         say("disk", left >= LOW, format!("{} GB left. Make room: a meeting takes about 1.5 GB an hour.", left >> 30));
+        // A room may well have only sound.
+        if let Some(p) = &self.profile { all.push(json!({"what": "cameras", "ok": true, "fix": "", "note": if p.cameras.is_empty() { "No camera is chosen. The meeting has only sound." } else { "" }})) }
+        all.push(self.server_row());
         json!({"ready": all.iter().all(|c| c["ok"] == true), "checks": all})
     }
 }

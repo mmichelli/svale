@@ -75,6 +75,16 @@ def practice(d):
     c.ask("new", title="Hemmelig prøve", practice=True, agenda=["A"]); c.at("idle"); c.go("active"); c.until("lines", lambda x: x["line_count"] > 0); assert len(station.files(d)) == 1 and not c.state["server"]["up"]
     c.go("recess"); c.ask("go", to="ended"); c.until("over", lambda x: x["meeting"] is None); time.sleep(1); assert not os.listdir(f"{d}/meetings"), "something was kept"; assert not r.rows("SELECT id FROM meetings"), "the server heard of it"
     c.ask("new", title="Kommunestyret"); c.at("idle"); soon("the real one is known", lambda: r.rows("SELECT id FROM meetings")); c.go("active"); c.until("the public has it", lambda x: x["server"]["up"], 20); return "nothing left, and the real one after it reached the public"
+def dropped(d):
+    """A meeting that was prepared and never begun is forgotten; the public's timetable still has the one that is to be."""
+    r = Relay(d); assert r.post("/v1/plans", {"title": "Kommunestyret", "at": int(time.time() * 1000) + 600_000, "agenda": ["Budsjett"]})[0] < 300
+    s, id = begin(d, r); c = s.c; soon("it is known", lambda: r.rows("SELECT id FROM meetings")); c.ask("go", to="ended"); c.at("ended"); soon("forgotten", lambda: not r.rows("SELECT id FROM meetings")); c.until("nothing more to send", lambda x: x["meeting"]["delivered"])
+    assert "meeting.ended" not in str(r.rows("SELECT * FROM events")) and len(r.json("/api/svaledal/plans")["plans"]) == 1
+    # Dropped while the server was away.
+    c.ask("new", title="Kommunestyret"); c.at("idle"); soon("it is known", lambda: r.rows("SELECT id FROM meetings")); r.p.kill(); r.p.wait(); c.ask("go", to="ended"); c.at("ended"); r.start(); soon("forgotten afterwards", lambda: not r.rows("SELECT id FROM meetings"), 30)
+    # One that was held is kept, also when it was closed all the time.
+    c.ask("new", title="Lukket"); c.at("idle"); soon("it is known", lambda: r.rows("SELECT id FROM meetings")); c.go("closed"); soon("closed", lambda: r.rows("SELECT state FROM meetings") == [("closed",)]); c.go("ended"); soon("ended", lambda: r.rows("SELECT state FROM meetings") == [("ended",)])
+    return "twice forgotten, and one that was held is kept"
 def server_dies(d):
     """The server is killed on air: the meeting doesn't notice, and nothing is missing afterwards."""
     r = Relay(d); s, id = begin(d, r); c = s.c; c.go("active"); soon("lines", lambda: theirs(r, id)); soon("a picture", lambda: r.get(f"/live/{id}/index.m3u8"))
@@ -122,7 +132,7 @@ def run(f):
             for p in LEFT:
                 if any(str(a).startswith(d) for a in p.args) and p.poll() is None: p.kill()
 if __name__ == "__main__":
-    wanted = [f for f in (watched, practice, server_dies, chamber_dies, strangers, tls) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
+    wanted = [f for f in (watched, practice, dropped, server_dies, chamber_dies, strangers, tls) if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]]
     with ThreadPoolExecutor() as ex: done = list(ex.map(run, wanted))
     for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:1500])
     sys.exit(not all(x[0] for x in done))

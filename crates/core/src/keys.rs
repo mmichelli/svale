@@ -29,14 +29,14 @@ pub const ACTIONS: &[Action] = &[
     // What the public gets.  The three keys stay the same all through a meeting.
     action("live", "Start the broadcast, or go on with it", "mod+1"),
     action("recess", "Take a recess", "mod+2"),
-    action("closed", "Close the meeting", "mod+3"),
+    action("closed", "Closed session", "mod+3"),
     // Page Down and Page Up are also what a presenter's clicker sends.
     action("next", "Next item", "pagedown"),
     action("previous", "Go back one item", "pageup"),
     action("item", "Go to an item", "mod+g"),
     action("speaker", "Choose who is speaking", "mod+t"),
     action("agenda", "Change the agenda", "mod+e"),
-    action("end", "End the meeting", ""),
+    action("end", "End the meeting, or drop one that has not begun", ""),
     action("new", "Get ready", "mod+enter"),
     action("practise", "Practise", ""),
     action("check", "Check that everything is ready", "f5"),

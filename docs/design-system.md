@@ -27,10 +27,15 @@ every theme, and they are used for nothing else:
 | | |
 |---|---|
 | on air | `#A8321A` |
-| recess, and recording only | `#F2C14E` |
+| recess | `#F2C14E` |
+| recording only, because the server is away | the same, striped |
+| recording, where no server is chosen | `#1D5C57` |
 | closed session | `#1B2F5B` |
 | not started | `#98C4EA` |
 | practice | violet stripes |
+
+Each state has a sign of its own too, for those who do not tell the colours
+apart, and says for how long it has lasted.
 
 *Use the computer's colours, or Svale's own* follows the desktop instead, and on
 Omarchy its current theme.
@@ -38,7 +43,7 @@ Omarchy its current theme.
 ## Type
 
 One scale, each size 1.2 times the last: 14.17 (keys, times), 17 (what is read),
-20.4 (a heading over a part), 29.4 (a page's title), 35.3 (how the room stands).
+20.4 (a heading over a part), 29.4 (a page's title, the clock), 42.3 (how the room stands).
 700 heads, 500 can be pressed, 400 reads. Ctrl and + or − makes everything
 larger or smaller, and the computer's own text size is followed.
 
@@ -49,7 +54,16 @@ larger or smaller, and the computer's own text size is followed.
   *Get ready*, then *Start the broadcast*, and on air it is the next item.
 - Each button has its key beside it. In a narrow window the keys go and the names stay.
 - What cannot be undone (*End the meeting*) is not on the bar, and asks first.
+- Going off air is always one press. Going on air after a closed session asks first,
+  and Enter means no.
 - A button that can do nothing now is dimmed, not gone: the others keep their places.
+
+## What is promised
+
+*Ready* is said only of what has been tried. Before a meeting is prepared the
+window tells what is in place; once it is, each camera, the sound, the captions
+and the server are shown as working or not. To have no server, or no camera, is
+a choice and not a fault.
 
 ## Actions
 

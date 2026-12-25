@@ -48,6 +48,13 @@ def keys(out, d, s, screen):
     press(screen, "ctrl+e", "Next", "ctrl+2"); time.sleep(1); screen.shot(f"{out}/k5.png"); c.at("active"); on("the same item", 3); press(screen, "Escape")
     open(f"{d}/keymap.json", "w").write('[ {"key": "f9", "command": "recess"}, {"key": "pagedown", "command": "-next"}, ] // mine'); time.sleep(3)
     press(screen, "Next", "F9"); c.at("recess"); on("the same item", 3); press(screen, "ctrl+plus", "ctrl+plus"); time.sleep(1); screen.shot(f"{out}/k6.png"); press(screen, "ctrl+shift+p", "=avslutt"); press(screen, "Return"); time.sleep(1); screen.shot(f"{out}/k7.png"); c.at("recess"); return [w]
+def closed(out, d, s, screen):
+    """Out of a closed session only when the clerk says yes; a meeting that is dropped is back in the form."""
+    c = s.c; w = window(d, screen); time.sleep(4); c.ask("new", title="Formannskapet", agenda=AGENDA, words=["Elvebakken"]); c.at("idle"); time.sleep(3); screen.shot(f"{out}/c1.png")
+    press(screen, "ctrl+3"); c.at("closed"); time.sleep(.5); screen.shot(f"{out}/c2.png"); press(screen, "ctrl+1"); time.sleep(.5); screen.shot(f"{out}/c3.png"); press(screen, "Return"); time.sleep(1); c.at("closed")
+    press(screen, "ctrl+1", "Up"); screen.shot(f"{out}/c3b.png"); press(screen, "Return"); c.at("active"); time.sleep(1); screen.shot(f"{out}/c4.png"); c.go("ended"); time.sleep(2); screen.shot(f"{out}/c5.png")
+    c.ask("new", title="Formannskapet", agenda=AGENDA, words=["Elvebakken"]); c.at("idle"); time.sleep(1); press(screen, "ctrl+shift+p", "=forkast", "Return"); time.sleep(1); screen.shot(f"{out}/c6.png"); press(screen, "Up", "Return"); c.at("ended"); time.sleep(1.5); screen.shot(f"{out}/c7.png")
+    press(screen, "ctrl+Return"); c.at("idle"); m = c.state["meeting"]; assert (m["title"], len(m["agenda"]), m["words"]) == ("Formannskapet", len(AGENDA), ["Elvebakken"]), m; return [w]
 def setup(out, d, s, screen):
     """Every page of the setup."""
     all = []
@@ -68,7 +75,7 @@ def run(out, f, profile):
         screen.close(); s.p.terminate(); s.p.wait()
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True); bad = 0
-    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE)):
+    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE), (closed, PROFILE)):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             try: run(sys.argv[1], f, p)
             except Exception as e: bad = 1; print("FAILED", f.__name__, "-", repr(e)[:900])

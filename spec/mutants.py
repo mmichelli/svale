@@ -43,6 +43,10 @@ M = [
   "/\\ look' = FALSE\n  /\\ LET", "/\\ look' = look\n  /\\ LET", "LookIsBeforeTheMeeting"),
  ("Meeting","Meeting","the station asks for the look whenever the room is shut",
   '/\\ up /\\ shown = "Idle" /\\ ~look', '/\\ up /\\ shown \\in {"Idle", "Closed"} /\\ ~look', "LookIsBeforeTheMeeting"),
+ ("Meeting","Meeting","the look before the meeting is sent out",
+  """THEN "secret" ELSE "open"}
+  /\\ UNCHANGED <<want, shown, n, cmds, acks, up, mode, private, yes, offer, net, sent,""", """THEN "secret" ELSE "open"} /\\ sent' = IF practice THEN sent ELSE sent \\cup {"open"}
+  /\\ UNCHANGED <<want, shown, n, cmds, acks, up, mode, private, yes, offer, net,""", "DroppedIsEmpty"),
  ("Meeting","Meeting","a practice is streamed as a meeting is",
   "IF net /\\ ~practice THEN sent", "IF net THEN sent", "PracticeStaysHere"),
  ("Meeting","Meeting","the recordings of a practice are uploaded",

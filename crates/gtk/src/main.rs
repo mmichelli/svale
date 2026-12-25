@@ -66,7 +66,7 @@ fn everywhere(ui: &Rc<Ui>) {
 fn build(app: &adw::Application, dir: PathBuf) {
     let win = adw::ApplicationWindow::builder().application(app).title("Svale").default_width(1280).default_height(800).width_request(720).height_request(520).build();
     win.add_css_class("svale");
-    let (toasts, stack) = (adw::ToastOverlay::new(), gtk::Stack::builder().transition_type(gtk::StackTransitionType::None).build());
+    let (toasts, stack) = (adw::ToastOverlay::new(), gtk::Stack::builder().vhomogeneous(false).transition_type(gtk::StackTransitionType::None).build());
     // The page is made once there is a station to ask, and hears it through here.
     type Hear = Box<dyn Fn(Result<Value, String>)>;
     let hear: Rc<RefCell<Option<Hear>>> = Rc::default();
@@ -80,9 +80,10 @@ fn build(app: &adw::Application, dir: PathBuf) {
     stack.add_named(&prepare.root, Some("prepare"));
     stack.add_named(&meeting.root, Some("meeting"));
 
+    commands::listen(&ui);
+
     let title = adw::WindowTitle::new("Svale", "");
     everywhere(&ui);
-    commands::listen(&ui);
     let menu = gio::Menu::new();
     let part = |all: &[(&str, &str)]| { let m = gio::Menu::new(); for (name, id) in all { m.append(Some(name), Some(&format!("win.{id}"))) } menu.append_section(None, &m) };
     part(&[(&t("Show all commands"), "palette"), (&t("Room and server"), "setup")]);
@@ -114,7 +115,7 @@ fn build(app: &adw::Application, dir: PathBuf) {
             let under_way = s["meeting"].is_object() && s["meeting"]["wanted"] != "ended";
             title.set_title(s["meeting"]["title"].as_str().filter(|_| under_way).unwrap_or("Svale"));
             title.set_subtitle(s["municipality"].as_str().unwrap_or_default());
-            if under_way { meeting.show(s) } else { prepare.show(s) }
+            if under_way { prepare.waits(s); meeting.show(s) } else { prepare.show(s) }
             stack.set_visible_child_name(if under_way { "meeting" } else { "prepare" });
             // `--setup room` opens it at once, for whoever installs Svale.
             if let Some(at) = after("--setup").filter(|_| first) { setup::open(&ui, &at) }

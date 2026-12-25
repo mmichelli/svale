@@ -68,6 +68,10 @@ async fn talk(app: Shared, place: Place, ws: WebSocket) {
 
 fn said(app: &Shared, place: &Place, tx: &tokio::sync::mpsc::Sender<FromServer>, m: FromChamber) -> rusqlite::Result<()> {
     match m {
+        FromChamber::Meeting(m) if app.db.dropped(place, &m)? => {
+            stop_sending(app, &format!("{}-{}", place.slug, m.id));
+            let _ = tx.try_send(FromServer::Have { meeting: m.id, lines: 0, files: vec![] });
+        }
         FromChamber::Meeting(m) => {
             let id = app.db.take(place, &m)?;
             let lines = app.db.line_count(&id)?;

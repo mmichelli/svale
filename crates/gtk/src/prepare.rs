@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::{cell::Cell, rc::Rc};
 use svale_core::words::{fill, t};
 
-pub struct Page { pub root: gtk::Box, ui: Rc<Ui>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, known: Cell<bool>, go: commands::Button, setup: commands::Button }
+pub struct Page { pub root: gtk::Box, ui: Rc<Ui>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, agenda: gtk::TextView, words: gtk::TextView, known: Cell<bool>, connected: Cell<bool>, idle: Cell<bool>, go: commands::Button, setup: commands::Button }
 
 pub fn items(view: &gtk::TextView) -> Vec<String> {
     let b = view.buffer();
@@ -55,7 +55,7 @@ impl Page {
         for b in [&all.button, &setup.button, &practise, &go.button] { bar.append(b) }
         let root = column(0); root.append(&page); root.append(&bar);
 
-        let me = Rc::new(Page { root, ui: ui.clone(), before, checks, verdict, asked: Cell::new(false), title: title.clone(), known: Cell::new(false), go, setup });
+        let me = Rc::new(Page { root, ui: ui.clone(), before, checks, verdict, asked: Cell::new(false), title: title.clone(), agenda: agenda.clone(), words: words.clone(), known: Cell::new(false), connected: Cell::new(false), idle: Cell::new(false), go, setup });
         let (my, name) = (me.clone(), title);
         commands::on(ui, "new", move |u| {
             // Once, however many times it is pressed.
@@ -75,12 +75,23 @@ impl Page {
         if !self.asked.replace(true) { self.check(); self.title.grab_focus(); }
         let known = s["municipality"].is_string();
         // The first time there is one thing to do.
-        if known && !self.known.replace(known) { self.check() }
+        let connected = s["server"]["connected"] == true;
+        if (known && !self.known.replace(known)) || self.connected.replace(connected) != connected { self.check() }
+        // One that was dropped before it began is here again, as it was written.
+        if self.idle.replace(false) && s["meeting"]["files"] == 0 && s["meeting"]["practice"] != true && items(&self.agenda).is_empty() {
+            let m = &s["meeting"];
+            let titles: Vec<&str> = m["agenda"].as_array().into_iter().flatten().filter_map(|i| i["title"].as_str()).collect();
+            self.title.set_text(m["title"].as_str().unwrap_or_default());
+            self.agenda.buffer().set_text(&titles.join("\n"));
+            self.words.buffer().set_text(&crate::setup::lines(&m["words"]));
+        }
         self.setup.call(&t(if known { "Room and server" } else { "Set up the room" }));
         self.setup.mark("suggested-action", !known); self.setup.mark("flat", known); self.go.mark("suggested-action", known);
-        let left = s["to_send"].as_u64().unwrap_or(0);
-        self.before.set_label(&if !s["meeting"].is_object() || !s["server"]["url"].is_string() { String::new() } else if left > 0 { fill("{} recordings are on their way to the server.", &[&left]) } else { t("The last meeting is safe on the server.") });
+        self.before.set_label(&last(s));
     }
+
+    /// A meeting stands ready, and may be dropped.
+    pub fn waits(&self, s: &Value) { self.idle.set(s["meeting"]["wanted"] == "idle") }
 
     fn check(self: &Rc<Self>) {
         self.verdict.set_label(&t("Checking"));
@@ -93,21 +104,49 @@ impl Page {
                 empty(&my.checks);
                 let all = v["checks"].as_array().cloned().unwrap_or_default();
                 let wrong = all.iter().filter(|c| c["ok"] != true).count();
-                my.verdict.set_label(&if wrong == 0 { t("Everything is ready.") } else { fill("{} to put right before the meeting", &[&wrong]) });
-                for c in &all {
-                    let ok = c["ok"] == true;
-                    let r = row(10);
-                    let icon = gtk::Image::builder().icon_name(if ok { "object-select-symbolic" } else { "dialog-warning-symbolic" }).valign(gtk::Align::Start).margin_top(3).build();
-                    icon.add_css_class(if ok { "success" } else { "error" });
-                    let words = column(2);
-                    let what = label(&t(c["what"].as_str().unwrap_or_default()));
-                    if !ok { what.add_css_class("heading") }
-                    words.append(&what);
-                    if !ok { let fix = label(&c["fix"].as_str().unwrap_or_default().lines().map(t).collect::<Vec<_>>().join("\n")); fix.set_selectable(true); fix.set_max_width_chars(44); words.append(&fix) }
-                    r.append(&icon); r.append(&words);
-                    my.checks.append(&r);
-                }
+                my.verdict.set_label(&if wrong == 0 { t("Everything is in place.") } else { fill("{} to put right before the meeting", &[&wrong]) });
+                // What is in order is counted; what is not, and what is good to know, is told.
+                let (fine, told): (Vec<Value>, Vec<Value>) = all.into_iter().partition(|c| c["ok"] == true && c["what"] != "Server" && c["note"].as_str().unwrap_or_default().is_empty());
+                checks(&my.checks, &told);
+                if !fine.is_empty() { my.checks.append(&line(true, false, &fill("{} other things are in order", &[&fine.len()]), "")) }
+                if wrong > 0 { return }
+                let next = label(&t("The picture and the sound are tested when you press Get ready.")); next.add_css_class("dim-label"); next.set_max_width_chars(44);
+                my.checks.append(&next);
             });
         });
     }
+}
+
+/// What became of the meeting before, and never more than is known.
+fn last(s: &Value) -> String {
+    let m = &s["meeting"];
+    let left = m["to_send"].as_u64().unwrap_or(0);
+    if m["files"].as_u64().unwrap_or(0) == 0 { String::new() }
+    else if m["delivered"] == true { t("The last meeting is safe on the server.") }
+    else if !s["server"]["url"].is_string() { fill("The last meeting is recorded on this computer, in {}", &[&m["folder"].as_str().unwrap_or_default()]) }
+    else if left > 0 { fill("{} recordings are on their way to the server.", &[&left]) }
+    else { t("The last meeting is on its way to the server.") }
+}
+
+/// Things that have been looked at, each with what to do or to know about it.
+pub fn checks(into: &gtk::Box, all: &[Value]) {
+    empty(into);
+    for c in all {
+        let text = |k: &str| c[k].as_str().unwrap_or_default();
+        let ok = c["ok"] == true;
+        into.append(&line(ok, !text("note").is_empty(), &t(text("what")), &if ok { t(text("note")) } else { text("fix").lines().map(t).collect::<Vec<_>>().join("\n") }));
+    }
+}
+fn line(ok: bool, note: bool, what: &str, more: &str) -> gtk::Box {
+    let r = row(10);
+    let (icon, class, says) = match (ok, note) { (true, true) => ("dialog-information-symbolic", "accent", "Good to know"), (true, false) => ("object-select-symbolic", "success", "In order"), _ => ("dialog-warning-symbolic", "error", "To put right") };
+    let icon = gtk::Image::builder().icon_name(icon).valign(gtk::Align::Start).margin_top(3).css_classes([class]).build();
+    icon.update_property(&[gtk::accessible::Property::Label(&t(says))]);
+    let words = column(2);
+    let what = label(what);
+    if !ok { what.add_css_class("heading") }
+    words.append(&what);
+    if !more.is_empty() { let l = label(more); l.set_selectable(true); l.set_max_width_chars(44); words.append(&l) }
+    r.append(&icon); r.append(&words);
+    r
 }

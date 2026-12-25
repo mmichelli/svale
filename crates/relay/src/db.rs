@@ -110,6 +110,16 @@ impl Db {
         let r = s.query_map([place], row)?.collect(); r
     }
 
+    /// A meeting that was dropped before it began: nothing was sent or recorded, so nobody is told that it ended.
+    pub fn dropped(&self, p: &Place, m: &Meeting) -> R<bool> {
+        if m.state != Some(State::Ended) || !m.files.is_empty() || m.open || m.lines > 0 { return Ok(false) }
+        let (id, c) = (format!("{}-{}", p.slug, m.id), self.lock());
+        let state: Option<String> = c.query_row("SELECT state FROM meetings WHERE id=?", [&id], |r| r.get(0)).optional()?;
+        if state.is_some_and(|s| s != "idle") { return Ok(false) }
+        c.execute("DELETE FROM meetings WHERE id=?", [&id])?;
+        Ok(true)
+    }
+
     /// Take over what the chamber says of its meeting, and tell others of a new state.
     pub fn take(&self, p: &Place, m: &Meeting) -> R<String> {
         let id = format!("{}-{}", p.slug, m.id);

@@ -8,11 +8,11 @@ use std::{cell::{Cell, RefCell}, rc::Rc, time::Instant};
 use svale_core::words::{fill, t};
 
 const GO: [(&str, &str); 3] = [("active", "Live now"), ("recess", "Recess"), ("closed", "Closed session")];
-const STATES: [&str; 8] = ["active", "recess", "closed", "idle", "ended", "changing", "away", "practice"];
+const STATES: [&str; 9] = ["recording", "active", "recess", "closed", "idle", "ended", "changing", "away", "practice"];
 
 pub struct Page {
     pub root: gtk::Box, ui: Rc<Ui>,
-    band: gtk::Box, what: gtk::Label, more: gtk::Label, watching: gtk::Label,
+    band: gtk::Box, what: gtk::Label, more: gtk::Label, watching: gtk::Label, clock: gtk::Label, since: gtk::Label, sign: gtk::Image, end: commands::Button, ready: gtk::Box, ready_part: gtk::Box, words_part: gtk::Box, ready_key: RefCell<String>,
     says: gtk::Box, says_key: RefCell<String>,
     picture: gtk::Picture, sound: gtk::LevelBar, speech: gtk::LevelBar, silent: gtk::Label, heard: Cell<Instant>,
     go: Vec<commands::Button>, speaker: gtk::DropDown, seats: RefCell<Vec<Option<String>>>, seats_key: RefCell<String>, quiet_speaker: Cell<bool>, live_since: Cell<Option<Instant>>,
@@ -40,19 +40,24 @@ impl Page {
         what.add_css_class("what"); more.add_css_class("more"); watching.add_css_class("watching"); watching.set_wrap(false);
         what.set_accessible_role(gtk::AccessibleRole::Status);
         let words = column(0); words.append(&what); words.append(&more); words.set_hexpand(true);
-        let band = row(20); band.add_css_class("band"); band.append(&words); band.append(&watching);
+        let (clock, since) = (label(""), label(""));
+        clock.add_css_class("clock");
+        let times = column(0); times.set_valign(gtk::Align::Center);
+        for l in [&clock, &since, &watching] { l.set_wrap(false); l.set_xalign(1.0); times.append(l) }
+        let sign = gtk::Image::builder().pixel_size(40).accessible_role(gtk::AccessibleRole::Presentation).build();
+        let band = row(18); band.add_css_class("band"); band.append(&sign); band.append(&words); band.append(&times);
 
         let says = column(8);
         let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).css_classes(["picture"]).build();
         let frame = gtk::AspectFrame::builder().ratio(16.0 / 9.0).obey_child(false).yalign(0.0).child(&picture).vexpand(true).build();
         let ((in_row, sound), (speech_row, speech)) = (meter(&t("Sound in")), meter(&t("What the captions hear")));
         let silent = label(&t("No sound comes in. Check the mixer.")); silent.add_css_class("say"); silent.set_visible(false);
-        let end = commands::button(ui, "end", &t("End the meeting"), &[]).button;
+        let end = commands::button(ui, "end", &t("End the meeting"), &[]);
         let speaker = gtk::DropDown::from_strings(&[]);
         speaker.set_enable_search(true); speaker.set_hexpand(true);
         speaker.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
         let who = row(12);
-        let l = label(&t("Speaking")); l.set_mnemonic_widget(Some(&speaker)); who.append(&l); who.append(&speaker); who.append(&end);
+        let l = label(&t("Speaking")); l.set_mnemonic_widget(Some(&speaker)); who.append(&l); who.append(&speaker); who.append(&end.button);
         let left = column(12);
         for w in [frame.upcast_ref::<gtk::Widget>(), in_row.upcast_ref(), speech_row.upcast_ref(), who.upcast_ref()] { left.append(w) }
         left.set_hexpand(true);
@@ -64,8 +69,15 @@ impl Page {
         let captions = column(0); captions.add_css_class("captions");
         let captions_scroll = gtk::ScrolledWindow::builder().child(&captions).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(150).build();
         let ch = label(&t("Captions")); ch.add_css_class("title-3"); ch.set_margin_top(8);
+        let words_part = column(10); words_part.append(&ch); words_part.append(&captions_scroll);
+        words_part.set_visible(false);
+        // Until the meeting begins: whether it can.
+        let (ready, ready_part) = (column(10), column(10));
+        let rh = label(&t("Ready for the meeting?")); rh.add_css_class("title-3"); rh.set_margin_top(8);
+        let ready_scroll = gtk::ScrolledWindow::builder().child(&ready).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(150).build();
+        ready_part.append(&rh); ready_part.append(&ready_scroll);
         let right = column(10);
-        for w in [head.upcast_ref::<gtk::Widget>(), agenda_scroll.upcast_ref(), ch.upcast_ref(), captions_scroll.upcast_ref()] { right.append(w) }
+        for w in [head.upcast_ref::<gtk::Widget>(), agenda_scroll.upcast_ref(), ready_part.upcast_ref(), words_part.upcast_ref()] { right.append(w) }
         right.set_size_request(480, -1); right.set_hexpand(false);
         let both = row(24); both.append(&left); both.append(&right); both.set_vexpand(true);
         let body = column(12); body.append(&says); body.append(&silent); body.append(&both);
@@ -80,14 +92,15 @@ impl Page {
         for b in go.iter().map(|b| &b.button).chain([&back, &next.button, &every]) { bar.append(b) }
         let root = column(0); root.append(&band); root.append(&body); root.append(&bar);
 
-        let me = Rc::new(Page { root, ui: ui.clone(), band, what, more, watching, says, says_key: RefCell::default(), picture, sound, speech, silent, heard: Cell::new(Instant::now()),
+        let me = Rc::new(Page { root, ui: ui.clone(), band, what, more, watching, clock, since, sign, end, ready, ready_part, words_part, ready_key: RefCell::default(), says, says_key: RefCell::default(), picture, sound, speech, silent, heard: Cell::new(Instant::now()),
             go, speaker: speaker.clone(), seats: RefCell::default(), seats_key: RefCell::default(), quiet_speaker: Cell::new(false), live_since: Cell::new(None), agenda, agenda_key: RefCell::default(), next,
             item: Cell::new(None), captions, captions_scroll, captions_key: RefCell::default(), now: RefCell::new(Value::Null) });
         let my = me.clone();
         speaker.connect_selected_notify(move |d| if !my.quiet_speaker.get() { if let Some(mic) = my.seats.borrow().get(d.selected() as usize) { my.ui.ask(json!({"cmd": "speaker", "mic": mic.clone().unwrap_or_default()})) } });
         let my = me.clone();
         me.agenda.connect_row_activated(move |_, r| my.ui.ask(json!({"cmd": "item", "to": r.index() + 1})));
-        for id in ["live", "recess", "closed"] { on(ui, id, move |u| u.ask(json!({"cmd": "go", "to": if id == "live" { "active" } else { id }}))) }
+        for id in ["recess", "closed"] { on(ui, id, move |u| u.ask(json!({"cmd": "go", "to": id}))) }
+        let my = me.clone(); on(ui, "live", move |_| my.live());
         on(ui, "item", |u| palette(u, Find::Items));
         on(ui, "speaker", |u| palette(u, Find::Speakers));
         for id in ["next", "previous"] { let my = me.clone(); on(ui, id, move |_| my.step(id)) }
@@ -95,16 +108,44 @@ impl Page {
         let my = me.clone(); on(ui, "agenda", move |_| my.edit());
         // The window says by itself when starting has taken too long.
         let my = me.clone();
-        glib::timeout_add_seconds_local(2, move || { if my.root.is_mapped() && my.live_since.get().is_some() { let s = my.now.borrow().clone(); my.show(&s) } glib::ControlFlow::Continue });
+        glib::timeout_add_seconds_local(2, move || { if my.root.is_mapped() { my.tell_time(); if my.live_since.get().is_some() { let s = my.now.borrow().clone(); my.show(&s) } } glib::ControlFlow::Continue });
         me
     }
 
     /// From the item the clerk sees, so that it moves once however many press.
     fn step(&self, to: &str) { self.ui.ask(json!({"cmd": "item", "to": to, "from": self.item.get()})) }
 
+    /// The clock on the wall, and for how long it has been like this.
+    fn tell_time(&self) {
+        let Ok(now) = glib::DateTime::now_local() else { return };
+        self.clock.set_label(&now.format("%H:%M").unwrap_or_default());
+        let m = &self.now.borrow()["meeting"];
+        let minutes = m["since"].as_u64().filter(|_| m["state"].is_string() && m["state"] != "idle").map_or(0, |s| (now.to_unix() as u64).saturating_sub(s / 1000) / 60);
+        self.since.set_label(&match (minutes / 60, minutes % 60) { (0, 0) => String::new(), (0, m) => fill("for {} min", &[&m]), (h, m) => fill("for {} h {} min", &[&h, &m]) });
+        for l in [&self.since, &self.watching] { l.set_visible(!l.label().is_empty()) }
+    }
+
+    /// Out to the public.  After a closed session that is asked about first: the room may not be ready.
+    fn live(self: &Rc<Self>) {
+        let go = json!({"cmd": "go", "to": "active"});
+        if self.now.borrow()["meeting"]["wanted"] != "closed" { return self.ui.ask(go) }
+        let sent = self.now.borrow()["server"]["url"].is_string();
+        let d = adw::AlertDialog::new(Some(&t("Is the meeting open again?")), Some(&t(if sent { "The public sees and hears the room at once." } else { "The room is recorded at once." })));
+        d.add_responses(&[("no", &t("Cancel")), ("yes", &t(if sent { "Go on" } else { "Go on recording" }))]);
+        d.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
+        d.set_default_response(Some("no")); d.set_close_response("no");
+        let u = self.ui.clone();
+        d.connect_response(Some("yes"), move |_, _| u.ask(go.clone()));
+        d.present(Some(&self.ui.win));
+    }
+
     fn end(self: &Rc<Self>) {
-        let d = adw::AlertDialog::new(Some(&t("End the meeting?")), Some(&t("The broadcast and the recording stop, and the meeting can't be opened again. The public gets the recording when the server has it.")));
-        d.add_responses(&[("no", &t("Cancel")), ("yes", &t("End the meeting"))]);
+        let idle = self.now.borrow()["meeting"]["wanted"] == "idle";
+        if idle && self.now.borrow()["meeting"]["practice"] == true { return self.ui.ask(json!({"cmd": "go", "to": "ended"})) }
+        let (asks, about, yes) = if idle { (t("Drop this meeting?"), t("Nothing has been sent or recorded. What you wrote is kept in the form."), t("Drop the meeting")) }
+            else { (t("End the meeting?"), t("The broadcast and the recording stop, and the meeting can't be opened again. The public gets the recording when the server has it."), t("End the meeting")) };
+        let d = adw::AlertDialog::new(Some(&asks), Some(&about));
+        d.add_responses(&[("no", &t("Cancel")), ("yes", &yes)]);
         d.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
         d.set_default_response(Some("no")); d.set_close_response("no");
         let u = self.ui.clone();
@@ -156,7 +197,7 @@ impl Page {
         self.live_since.set(self.live_since.get().or(Some(Instant::now())).filter(|_| shown == Some("active")));
         // The stream takes a moment to reach the server.
         let starting = self.live_since.get().is_some_and(|t| t.elapsed().as_secs() < 8);
-        let look = match shown { None => "changing", _ if practice => "practice", Some("active") if server["up"] != true => if starting && server["connected"] == true { "changing" } else { "away" }, Some(x) => x };
+        let look = match shown { None => "changing", _ if practice => "practice", Some("active") if !server["url"].is_string() => "recording", Some("active") if server["up"] != true => if starting && server["connected"] == true { "changing" } else { "away" }, Some(x) => x };
         for c in STATES { self.band.remove_css_class(c) }
         self.band.add_css_class(look);
         let (what, more) = match shown {
@@ -164,8 +205,8 @@ impl Page {
             // What the public gets, not what was pressed.
             Some("active") if server["up"] == true => ("Live", "The public sees and hears the room."),
             Some("active") if look == "changing" => ("Starting", "The recording has begun. The picture is on its way to the public."),
-            Some("active") if server["url"].is_string() => ("Recording only", "The public sees nothing now: the server is away. Svale keeps trying."),
-            Some("active") => ("Recording only", "The public sees nothing: no server is chosen."),
+            Some("active") if server["url"].is_string() => ("Recording only", "The public sees nothing now. The recording goes on here, and Svale tries again by itself."),
+            Some("active") => ("Recording", "The meeting is recorded here. Nothing is sent: no server is chosen."),
             Some("recess") if practice => ("Recess", "Nobody outside sees this."),
             Some("recess") if server["up"] == true => ("Recess", "The public sees the recess picture and hears nothing."),
             Some("recess") => ("Recess", "The public sees nothing, and no sound is recorded."),
@@ -173,19 +214,26 @@ impl Page {
             Some(_) => ("Not started", "Nothing is sent or recorded. Only you see the picture below."),
             None => ("Changing", "Wait until it says what the room is."),
         };
+        self.sign.set_icon_name(Some(match look { "active" | "recording" => "media-record-symbolic", "away" => "dialog-warning-symbolic", "recess" => "media-playback-pause-symbolic", "closed" => "changes-prevent-symbolic", "changing" => "content-loading-symbolic", "practice" => "applications-games-symbolic", _ => "media-playback-stop-symbolic" }));
         self.what.set_label(&if practice { fill("Practice: {}", &[&t(what)]) } else { t(what) }); self.more.set_label(&t(more));
         self.watching.set_label(&s["server"]["watching"].as_u64().filter(|_| server["connected"] == true).map_or(String::new(), |n| fill("{} watching", &[&n])));
 
         for (b, (to, name)) in self.go.iter().zip(GO) {
             let here = wanted == to;
-            let words = match (to, wanted) { ("active", "idle") if practice => "Start the practice", ("active", "idle") => "Start the broadcast", ("active", "recess" | "closed") => "Go on", ("recess", w) if w != "recess" => "Take a recess", ("closed", w) if w != "closed" => "Close the meeting", ("active", "active") if practice || server["up"] != true => "Under way", _ => name };
+            let words = match (to, wanted) { ("active", "idle") if practice => "Start the practice", ("active", "idle") if !server["url"].is_string() => "Start the recording", ("active", "idle") => "Start the broadcast", ("active", "recess" | "closed") if !server["url"].is_string() => "Go on recording", ("active", "recess" | "closed") => "Go on", ("recess", w) if w != "recess" => "Take a recess", ("active", "active") if practice => "Under way", ("active", "active") if server["up"] != true => "Recording", _ => name };
             b.call(&t(words));
-            b.mark("on", here); b.mark("start", !here && to == "active");
+            b.mark("on", here); b.mark("quiet", here && to == "active" && look == "recording"); b.mark("start", !here && to == "active");
         }
         // One thing at a time is the likely one: to go on air, and then the next item.
         self.next.mark("suggested-action", wanted == "active");
+        let idle = wanted == "idle";
+        self.end.call(&t(if practice { "End the practice" } else if idle { "Drop the meeting" } else { "End the meeting" }));
+        self.ready_part.set_visible(idle); self.words_part.set_visible(!idle);
+        let key = m["ready"].to_string();
+        if *self.ready_key.borrow() != key { prepare::checks(&self.ready, m["ready"].as_array().map_or(&[], Vec::as_slice)); self.ready_key.replace(key); }
         self.messages(s); self.seats(s); self.list(m); self.words(s);
         self.now.replace(s.clone());
+        self.tell_time();
     }
 
     /// What needs the clerk, above everything else.
@@ -197,7 +245,7 @@ impl Page {
         let add = |text: String, does: &[(&str, Value)]| {
             let r = row(12); r.add_css_class("say");
             let l = label(&text); l.set_hexpand(true); l.set_accessible_role(gtk::AccessibleRole::Alert); r.append(&l);
-            for (name, what) in does { let b = gtk::Button::with_label(&t(name)); let (u, what) = (self.ui.clone(), what.clone()); b.connect_clicked(move |_| u.ask(what.clone())); r.append(&b) }
+            for (name, what) in does { let b = gtk::Button::with_label(&t(name)); let (u, what) = (self.ui.clone(), what.clone()); let my = self.clone(); b.connect_clicked(move |_| if what["to"] == "active" { my.live() } else { u.ask(what.clone()) }); r.append(&b) }
             self.says.append(&r);
         };
         if s["meeting"]["offered"] == true { add(t("Somebody asks for the broadcast to start."), &[("Start", json!({"cmd": "go", "to": "active"})), ("No", json!({"cmd": "decline"}))]) }

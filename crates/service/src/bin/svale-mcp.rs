@@ -23,7 +23,7 @@ fn tools() -> Value {
     let words = json!({"type": "array", "items": {"type": "string"}, "description": "Names of people and places the captions should get right, one in each. Svale puts such a word in place of one that sounds the same. Write \"heard = right\" for a mistake that keeps coming back."});
     json!([
         tool("status", "How the room and the meeting stand now: on air or not, the agenda and which item it is on, who speaks, the server, and anything that is wrong.", true, json!({}), &[]),
-        tool("check", "Check that everything a meeting needs is in place. Each thing that is not comes with what to do.", true, json!({}), &[]),
+        tool("check", "Check that everything a meeting needs is in place. Each thing that is not comes with what to do. The picture and the sound themselves are tested once a meeting is prepared: see `ready` in `status`.", true, json!({}), &[]),
         tool("devices", "The cameras and microphones found on this computer, with the text to use as `source` or `sound` in the setup. Network cameras are not found; they are written as rtsp:// addresses.", true, json!({}), &[]),
         tool("read_setup", "The room's setup, and a version to give back when it is saved.", true, json!({}), &[]),
         tool("save_setup", "Save the room's whole setup. It is refused whole if anything is wrong, with everything that is wrong and how to put it right. Not during a meeting.", false, json!({

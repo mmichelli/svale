@@ -8,14 +8,17 @@
 
 /* How the room stands.  These colours mean the same everywhere, in every theme. */
 .band { padding: 14px 22px; }
-.band .what { font-size: 2.2rem; font-weight: 800; }
+.band .what { font-size: 2.64rem; font-weight: 800; }
 .band .more { font-size: 1.0625rem; }
-.band .watching { font-size: 1.0625rem; font-weight: 700; }
+.band .clock { font-size: 1.836rem; font-weight: 700; font-feature-settings: "tnum"; }
+.band .watching { font-weight: 700; }
 .band.active { background: #A8321A; color: #fff; }
 .band.recess { background: #F2C14E; color: #131C2B; }
 .band.closed { background: #1B2F5B; color: #fff; }
 .band.idle, .band.ended { background: #98C4EA; color: #131C2B; }
-.band.away { background: #F2C14E; color: #131C2B; }
+/* Recording is not a pause: striped when the server should have been there, and calm when none was chosen. */
+.band.away { background: repeating-linear-gradient(135deg, #F2C14E 0 18px, #E5AE33 18px 36px); color: #131C2B; }
+.band.recording { background: #1D5C57; color: #fff; }
 .band.practice { background: repeating-linear-gradient(135deg, #5B3F8C 0 18px, #4E3579 18px 36px); color: #fff; }
 .band.changing { background: #4C5A6E; color: #fff; }
 
@@ -32,6 +35,7 @@
 .go.on.active { background: #A8321A; color: #fff; }
 .go.on.recess { background: #F2C14E; color: #131C2B; }
 .go.on.closed { background: #1B2F5B; color: #fff; }
+.go.on.quiet { background: #1D5C57; }
 .go.start { background: @accent_bg_color; color: @accent_fg_color; }
 
 /* The list of everything that can be done. */

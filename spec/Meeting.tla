@@ -10,6 +10,8 @@
 (*                         not an assistant, not a computer that restarted   *)
 (*   LookIsBeforeTheMeeting  the clerk is shown the room only before the    *)
 (*                         meeting, never during a closed session            *)
+(*   DroppedIsEmpty        a meeting that is dropped before it began has    *)
+(*                         left nothing behind, here or elsewhere            *)
 (*   PracticeStaysHere     nothing of a practice leaves the building         *)
 (*   ShownIsTrue           the window says "closed" only once it is          *)
 (*   OneFileAtATime        a recording that was begun is closed or cut       *)
@@ -50,7 +52,7 @@ Records(m) == m \in {"live", "slate"}
 
 (* From where each state may be asked for. *)
 May(from, to) ==
-  CASE from = "Idle"   -> to \in {"Active", "Closed"}
+  CASE from = "Idle"   -> to \in {"Active", "Closed", "Ended"}
     [] from = "Active" -> to \in {"Recess", "Closed", "Ended"}
     [] from = "Recess" -> to \in {"Active", "Closed", "Ended"}
     [] from = "Closed" -> to \in {"Active", "Recess", "Ended"}
@@ -226,6 +228,7 @@ NoHalfFileSent == \A i \in 1..Last : files[i].there => files[i].is # "open"
 NoWordsFromNothing == lines <= answered /\ answered <= spoken
 \* Every step into being on air follows the clerk's word, or carries on under it.
 OnAirStep == [][mode' = "live" /\ mode # "live" => Head(cmds).mode = "live"]_vars
+DroppedIsEmpty == [][want = "Idle" /\ want' = "Ended" => files = <<>> /\ sent = {} /\ heard = {}]_vars
 Settles == <>[](shown = want)
 AllSent == practice \/ <>[](\A i \in 1..Last : files[i].is # "open" => files[i].there)
 AllAnswered == <>[](answered = spoken)

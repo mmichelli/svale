@@ -58,7 +58,7 @@ impl State {
     }
     pub fn may(self, to: State) -> bool {
         use State::*;
-        matches!((self, to), (Idle, Active | Closed) | (Active, Recess | Closed | Ended)
+        matches!((self, to), (Idle, Active | Closed | Ended) | (Active, Recess | Closed | Ended)
             | (Recess, Active | Closed | Ended) | (Closed, Active | Recess | Ended))
     }
     fn name(self) -> &'static str {
@@ -166,6 +166,14 @@ mod tests {
             go(&mut s, State::Active);
             assert!(!s.offered());
         }
+    }
+
+    #[test]
+    fn a_meeting_that_has_not_begun_is_dropped_by_the_clerk_alone() {
+        let mut s = running();
+        assert_eq!(s.ask(Who::Outside, State::Ended), Err(Refused::OnlyTheClerk));
+        assert_eq!(go(&mut s, State::Ended).mode, Mode::Shut);
+        assert!(s.ask(Who::Clerk, State::Active).is_err());
     }
 
     #[test]

@@ -22,7 +22,7 @@ const fromOslo = s => { const want = Date.parse(s + "Z"); let ms = want; for (le
 function drawPlans() {
   const state = el("p", { class: "state", role: "status" });
   const act = async f => { state.textContent = t("saving"); state.classList.remove("bad"); try { await f(); editing = null; await load(); } catch (e) { state.textContent = t("not_saved", { e: e.message }); state.classList.add("bad"); } };
-  const send = (p, more) => api(p.id ? `/plans/${p.id}` : "/plans", p.id ? "PUT" : "POST", { title: p.title, at: p.at, room: p.room, agenda: p.agenda, cancelled: p.cancelled, ...more });
+  const send = (p, more) => api(p.id ? `/plans/${p.id}` : "/plans", p.id ? "PUT" : "POST", { title: p.title, at: p.at, room: p.room, agenda: p.agenda, words: p.words, cancelled: p.cancelled, ...more });
   const form = p => {
     const title = el("input", { id: "p-title", required: true, maxlength: 200, value: p.title, autocomplete: "off" }), at = el("input", { id: "p-at", type: "datetime-local", required: true, value: p.at ? oslo(p.at) : "" }), room = el("input", { id: "p-room", maxlength: 200, value: p.room, autocomplete: "off" }), items = el("textarea", { id: "p-items", rows: 5 }); items.value = p.agenda.join("\n");
     return el("form", { class: "gate plan", onsubmit: e => { e.preventDefault(); act(() => send(p, { title: title.value, at: fromOslo(at.value), room: room.value, agenda: items.value.split("\n") })); } },
@@ -33,7 +33,7 @@ function drawPlans() {
   const last = plans.at(-1);
   return el("section", {}, el("h1", {}, t("plan")), el("p", {}, t("plan_help")), state,
     plans.length ? el("ul", { class: "meetings" }, ...plans.map(p => el("li", {}, el("time", {}, when(p.at)), el("div", {}, el("h3", {}, p.title), p.cancelled ? el("p", { class: "cancelled" }, t("cancelled")) : null, p.room ? el("p", {}, p.room) : null, editing?.id === p.id ? form(p) : el("div", { class: "share" }, el("button", { class: "do quiet", "aria-label": `${t("change")}: ${p.title}, ${when(p.at)}`, onclick: () => edit(p) }, t("change")), p.meeting ? link(`/rett?m=${p.meeting}`, t("fix_title")) : null))))) : el("p", {}, t("no_plans")),
-    editing && !editing.id ? form(editing) : el("div", { class: "share" }, el("button", { class: "do", id: "p-new", onclick: () => edit({ id: 0, title: last?.title ?? "", at: 0, room: last?.room ?? "", agenda: [], cancelled: false }) }, t("plan_new"))));
+    editing && !editing.id ? form(editing) : el("div", { class: "share" }, el("button", { class: "do", id: "p-new", onclick: () => edit({ id: 0, title: last?.title ?? "", at: 0, room: last?.room ?? "", agenda: [], words: [], cancelled: false }) }, t("plan_new"))));
 }
 function drawSettings() {
   const state = el("p", { class: "state", role: "status" });
