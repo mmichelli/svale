@@ -1,4 +1,4 @@
-# Svale: council meeting broadcast and transcription
+# Svale: a tool for showing, captioning and keeping meetings
 
 **Date:** 2026-12-25
 **Status:** Go-ahead given by the owner on 2026-12-25 ("no approval needed, work until the website and apps are ready"). The open questions were not answered; the assumptions written beside them are what is built, except question 3 (below).
@@ -7,6 +7,9 @@ Lines marked **(call)** are choices made while writing this up, not things the o
 They are listed again at the end so they can be checked in one place.
 
 ## Intent
+
+Svale is a tool. Those who hold the meeting are the ones who broadcast it; Svale is never
+described as a broadcaster, municipal or otherwise.
 
 A city council (kommunestyre) meeting is filmed, captioned, broadcast and archived by one
 program on the chamber PC and one server, with the clerk in charge and nothing else to

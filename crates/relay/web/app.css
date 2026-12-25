@@ -1,0 +1,131 @@
+/* A swallow's colours: the blue-black back, the white belly, the sky; and the
+   rust of its throat, which is used for one thing only: on air. */
+@font-face { font-family: "Atkinson"; font-weight: 200 800; font-display: swap; src: url(/web/font.woff2) format("woff2"); }
+/* Sami names, among others. */
+@font-face { font-family: "Atkinson"; font-weight: 200 800; font-display: swap; src: url(/web/font-ext.woff2) format("woff2"); unicode-range: U+0100-02AF, U+1E00-1EFF; }
+:root {
+  --back: #1B2F5B; --belly: #FFFFFF; --sky: #D0E2F2; --ink: #131C2B; --soft: #4C5A6E; --line: #A5B7C8; --throat: #A8321A; --mark: #FFE08A;
+  --on-back: #FFFFFF; --link: #1F4DA1;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --back: #A9C1F0; --belly: #111827; --sky: #26364F; --ink: #EEF3F9; --soft: #AEBBCB; --line: #50617C; --throat: #FF9C82; --mark: #6B5410; --on-back: #111827; --link: #A9C1F0; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 1rem; }
+body { margin: 0; background: var(--belly); color: var(--ink); font: 400 1.125rem/1.55 "Atkinson", system-ui, sans-serif; }
+h1, h2 { line-height: 1.15; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+h1 { font-size: clamp(1.75rem, 1.3rem + 2vw, 2.75rem); font-weight: 750; }
+h2 { font-size: 1.375rem; font-weight: 700; }
+a { color: var(--link); text-underline-offset: .2em; }
+p { margin: 0; max-width: 42rem; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; border-radius: 3px; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.page { width: min(82rem, 100% - 2.5rem); margin-inline: auto; padding-bottom: 5rem; }
+.skip { position: absolute; left: -99rem; }
+.skip:focus { left: 1rem; top: 1rem; z-index: 9; background: var(--belly); padding: .5rem 1rem; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 2rem; padding-block: 1.25rem; }
+.home { display: flex; align-items: center; gap: .7rem; color: var(--ink); font-weight: 700; text-decoration: none; margin-right: auto; }
+.home:hover span { text-decoration: underline; }
+.home img { width: 3.25rem; height: 3.25rem; }
+.tongues { display: flex; gap: .25rem; }
+.tongues button { min-height: 2.75rem; padding: 0 .6rem; border: 0; background: none; color: var(--soft); }
+.tongues button[aria-pressed=true] { color: var(--ink); font-weight: 700; box-shadow: inset 0 -3px var(--back); }
+
+.do { min-height: 2.75rem; padding: .5rem 1.1rem; border: 0; border-radius: .4rem; background: var(--back); color: var(--on-back); font-weight: 700; }
+.do.quiet { background: var(--sky); color: var(--ink); }
+.do:disabled { opacity: .55; cursor: default; }
+input, textarea { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--soft); border-radius: .4rem; background: var(--belly); }
+.find { display: flex; gap: .5rem; flex-wrap: wrap; margin-block: 1.5rem 2.5rem; }
+.find label { flex-basis: 100%; }
+.find input { flex: 1 1 14rem; max-width: 34rem; font-size: 1.25rem; }
+
+/* The list of meetings: the date is what one looks for. */
+.year { margin-top: 2.5rem; padding-bottom: .4rem; }
+.meetings, .hits, .cases, .said { list-style: none; margin: 0; padding: 0; }
+.meetings > li { display: grid; grid-template-columns: 8.5rem 1fr; gap: .1rem 1.5rem; padding-block: 1rem; border-top: 1px solid var(--line); }
+.meetings time { color: var(--soft); padding-top: .15rem; }
+.meetings > li > a { font-weight: 700; font-size: 1.25rem; }
+.meetings p, .few { grid-column: 2; color: var(--soft); }
+.few { list-style: none; margin: .35rem 0 0; padding: 0; columns: 22rem; column-gap: 2.5rem; }
+.few li { display: block; padding: .2rem 0; border: 0; break-inside: avoid; }
+.few a { font-weight: 400; font-size: 1.0625rem; color: var(--ink); text-decoration-color: var(--line); }
+.few a:hover { text-decoration-color: currentColor; }
+.onair { color: var(--throat); font-weight: 700; }
+.onair::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .4em; border-radius: 50%; background: currentColor; }
+.hits li { padding-block: .9rem; border-top: 1px solid var(--line); max-width: 52rem; }
+#out h2 { margin: 2rem 0 .75rem; }
+.said-hits a { display: block; color: inherit; text-decoration: none; }
+.hits a:hover q { text-decoration: underline; }
+.hits small { font-size: 1rem; color: var(--soft); }
+q { quotes: "«" "»"; }
+mark { background: var(--mark); color: inherit; padding-inline: .1em; border-radius: .15em; }
+
+/* One meeting */
+.top { display: grid; gap: .4rem; margin-bottom: 1.5rem; }
+.when { color: var(--soft); }
+.watch { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(19rem, 1fr); gap: 1.5rem 2.5rem; align-items: start; }
+.watch > div { min-width: 0; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0A0F18; border-radius: .4rem; }
+.stand { display: grid; place-content: center; justify-items: center; text-align: center; gap: .5rem; aspect-ratio: 16 / 9; padding: 1.5rem; border-radius: .4rem; background: var(--sky); }
+.stand svg { width: 4.5rem; fill: var(--back); }
+.stand strong { font-size: 1.375rem; }
+.now { min-height: 5.4em; margin-top: 1rem; font-size: 1.375rem; line-height: 1.4; }
+.now b { display: block; font-size: 1.125rem; }
+.wire { display: block; width: 100%; height: 5.5rem; margin-top: .75rem; cursor: pointer; overflow: visible; touch-action: manipulation; }
+.wire path { fill: none; stroke: var(--line); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.wire .seen { stroke: var(--back); }
+.wire use { fill: var(--soft); }
+.wire use.here { fill: var(--back); }
+.wire line { stroke: var(--link); stroke-width: 3; }
+#rec { margin-top: 1.25rem; }
+.cases { margin-top: .5rem; }
+.cases li { border-top: 1px solid var(--line); }
+.cases a, .cases span { display: grid; grid-template-columns: 5rem 1fr; gap: 1rem; padding-block: .75rem; min-height: 2.75rem; color: inherit; text-decoration: none; }
+.cases a:hover b { text-decoration: underline; }
+.cases b { font-weight: 500; }
+.cases .here b { font-weight: 750; }
+.cases time, .cases i { color: var(--soft); font-style: normal; font-variant-numeric: tabular-nums; }
+.words { position: sticky; top: 1rem; display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); }
+.words .find { margin-block: .75rem; }
+.words .find input { font-size: 1.125rem; }
+.words .note { color: var(--soft); font-size: 1rem; }
+.said { overflow-y: auto; flex: 1; min-height: 12rem; margin: .75rem 0 0 -.5rem; padding-right: .75rem; scrollbar-gutter: stable; }
+.said h3 { margin: 1.1rem .5rem .2rem; font-size: 1.0625rem; }
+.said button { display: block; width: 100%; padding: .3rem .5rem; border: 0; border-radius: .3rem; background: none; text-align: left; line-height: 1.5; }
+.said button:hover { background: var(--sky); }
+.said .here { background: var(--sky); box-shadow: inset 4px 0 var(--back); padding-left: .85rem; }
+.share { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; align-items: center; }
+@media (max-width: 60rem) {
+  .watch { grid-template-columns: minmax(0, 1fr); }
+  .words { position: static; max-height: none; }
+  .said { max-height: 60dvh; }
+}
+@media (max-width: 34rem) {
+  .meetings > li { grid-template-columns: 1fr; } .meetings p, .few { grid-column: 1; }
+  .cases a, .cases span { grid-template-columns: 4rem 1fr; gap: .75rem; }
+}
+
+/* Correcting captions */
+.gate { display: grid; gap: .75rem; max-width: 34rem; margin-top: 3rem; }
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); gap: 2.5rem; align-items: start; }
+.desk aside { position: sticky; top: 1rem; display: grid; gap: 1rem; }
+.fix { list-style: none; margin: 1rem 0 0; padding: 0; }
+.fix li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .4rem 1rem; padding-block: .9rem; border-top: 1px solid var(--line); }
+.fix li.cut { opacity: .6; }
+.fix .play { min-height: 2.75rem; border: 0; border-radius: .4rem; background: var(--sky); font-variant-numeric: tabular-nums; }
+.fix .who { width: min(20rem, 100%); font-weight: 700; }
+.fix textarea { grid-column: 2; width: 100%; resize: vertical; line-height: 1.45; field-sizing: content; }
+.fix small { grid-column: 2; font-size: 1rem; color: var(--soft); }
+.state { min-height: 1.6em; color: var(--soft); }
+.state.bad { color: var(--throat); font-weight: 700; }
+.left { font-size: 1.25rem; font-weight: 700; }
+dialog { max-width: 34rem; padding: 1.75rem; border: 0; border-radius: .6rem; background: var(--belly); color: var(--ink); }
+dialog::backdrop { background: rgb(10 15 24 / .6); }
+dialog form { display: grid; gap: 1rem; }
+.pair { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (max-width: 60rem) { .desk { grid-template-columns: minmax(0, 1fr); } .desk aside { top: 0; z-index: 2; background: var(--belly); padding-block: .5rem; } }
+@media (prefers-reduced-motion: no-preference) { .said { scroll-behavior: smooth; } }

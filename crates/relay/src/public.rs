@@ -77,7 +77,7 @@ fn standing(app: &Shared, id: &str) -> Result<Value, Refuse> {
 fn told(m: &crate::db::Row) -> Value {
     let there = |t: u64| in_video(&m.spans, t).filter(|_| m.video().is_some());
     json!({"id": m.id, "title": m.title, "began": m.began, "state": m.state,
-        "video": m.video().map(|n| format!("/video/{}/{n}.mp4", m.id)), "captions": m.video().map(|n| format!("/video/{}/{n}.vtt", m.id)), "captions_checked": m.captions_ok_at.is_some(),
+        "video": m.video().map(|n| format!("/video/{}/{n}.mp4", m.id)), "captions": m.video().map(|n| format!("/video/{}/{n}.vtt", m.id)), "length_ms": m.spans.last().map(|(_, there, long)| there + long), "captions_checked": m.captions_ok_at.is_some(),
         "agenda": m.agenda.iter().enumerate().map(|(n, i)| json!({"n": n + 1, "title": i.title, "at_ms": i.at_ms.filter(|t| !is_cut(&m.cuts, *t, *t + 1)).and_then(there)})).collect::<Vec<_>>()})
 }
 /// The lines the public may read, at the video's times.

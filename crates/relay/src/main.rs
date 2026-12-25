@@ -11,6 +11,7 @@ mod clerk;
 mod db;
 mod hooks;
 mod live;
+mod pages;
 mod public;
 
 use axum::{extract::DefaultBodyLimit, routing::{get, post, put}, Router};
@@ -38,6 +39,11 @@ pub type Shared = Arc<App>;
 
 pub fn router(app: Shared) -> Router {
     Router::new()
+        .route("/", get(pages::front))
+        .route("/{slug}", get(pages::archive))
+        .route("/m/{id}", get(pages::meeting))
+        .route("/rett", get(pages::correct))
+        .route("/web/{name}", get(pages::file))
         .route("/healthz", get(public::health))
         .route("/v1/agent/connect", get(chamber::connect))
         .route("/v1/agent/files/{meeting}/{file}", put(chamber::upload).get(chamber::have))
@@ -77,6 +83,7 @@ async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<()
         Some("add") => {
             let (Some(slug), Some(name)) = (args.get(2), args.get(3)) else { return Err("Usage: svale-relay add SLUG NAME".into()) };
             if slug.is_empty() || !slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) { return Err("SLUG is the name in the address: small letters a-z and digits only.".into()) }
+            if pages::TAKEN.contains(&slug.as_str()) { return Err(format!("\"{slug}\" is used by the server itself. Choose another.").into()) }
             let (chamber, admin) = db.add_place(slug, name)?;
             println!("{name} is added. These keys are shown only now:\n  chamber key  {chamber}\n  admin key    {admin}");
             Ok(())
