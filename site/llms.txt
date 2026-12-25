@@ -22,7 +22,7 @@ docker compose exec svale svale-relay add acme "Acme"
 ```
 
 **Person:** the last command shows two keys, only this once. Put them where the organisation keeps its
-passwords. The *chamber key* goes into the window in the room. The *admin key* opens
+passwords. The *room key* goes into the window in the room. The *admin key* opens
 `https://meetings.example.org/admin`, where the meetings, the timetable, the look of the pages and all connections are kept. A lost key is replaced with
 `svale-relay keys acme`, which stops both old ones.
 
@@ -56,7 +56,7 @@ and leaves recordings and setup.
 1. Press **Sett opp rommet**. Write the organisation's name, add the cameras, and choose where the sound
    comes from.
 2. Under **Plasser**, press **Lim inn en liste** and paste microphone, name and title from a spreadsheet.
-3. **Person:** under **Tjener**, write the server's address and the chamber key.
+3. **Person:** under **Tjener**, write the server's address and the room key.
 4. Go on until the list to the right says **Alt er klart**.
 5. Press **Øv først** and run through a meeting. Nobody outside sees it, and nothing is kept.
 

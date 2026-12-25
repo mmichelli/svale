@@ -1,5 +1,5 @@
 //! What the one who runs the server does from its command line: list, back up,
-//! hand over everything a municipality has, give it new keys, and remove it.
+//! hand over everything an organisation has, give it new keys, and remove it.
 use crate::{archive, db::{hex, Db, Place}};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -28,7 +28,7 @@ pub fn backup(db: &Db, to: &Path) -> Done {
 pub fn keys(db: &Db, slug: &str) -> Done {
     let p = place(db, slug)?;
     let (chamber, admin) = db.new_keys(p.id)?;
-    println!("{} has new keys, and the old ones no longer work, nor any key made with them. They are shown only now:\n  chamber key  {chamber}\n  admin key    {admin}", p.name);
+    println!("{} has new keys, and the old ones no longer work, nor any key made with them. They are shown only now:\n  room key  {chamber}\n  admin key    {admin}", p.name);
     Ok(())
 }
 
@@ -37,9 +37,9 @@ fn hash(path: &Path) -> std::io::Result<String> {
     loop { let n = f.read(&mut b)?; if n == 0 { return Ok(hex(&h.finalize())) } h.update(&b[..n]) }
 }
 
-/// Everything of one municipality in ordinary formats, with a list that shows
+/// Everything of one organisation in ordinary formats, with a list that shows
 /// that every file is whole.  Withdrawn meetings and what was taken out of the
-/// others are with it: they are the municipality's own.
+/// others are with it: they are the organisation's own.
 pub fn export(db: &Db, data: &Path, slug: &str, to: &Path) -> Done {
     let p = place(db, slug)?;
     if fs::read_dir(to).is_ok_and(|mut d| d.next().is_some()) { return Err(format!("{} is not empty.", to.display()).into()) }
@@ -65,7 +65,7 @@ pub fn export(db: &Db, data: &Path, slug: &str, to: &Path) -> Done {
         }
         println!("{}  {}", m.id, m.title);
     }
-    fs::write(to.join("READ-ME.txt"), format!("{}: {} meetings, from Svale.\n\nEach folder is one meeting.\n  meeting.json    title, agenda, every line as it was heard and as it was corrected, and what was done.\n                  Times ending in _ms count from the start of the meeting, except began, ended, approved and log: those are since 1970.\n  transcript.txt  the words alone\n  video.mp4, video.vtt  what the public sees\n  the rest        the recordings from the chamber, untouched\n\nWithdrawn meetings and passages taken out are included. Keep them from the public.\n\nCheck that every file is whole:  sha256sum -c SHA256SUMS\n", p.name, all.len()))?;
+    fs::write(to.join("READ-ME.txt"), format!("{}: {} meetings, from Svale.\n\nEach folder is one meeting.\n  meeting.json    title, agenda, every line as it was heard and as it was corrected, and what was done.\n                  Times ending in _ms count from the start of the meeting, except began, ended, approved and log: those are since 1970.\n  transcript.txt  the words alone\n  video.mp4, video.vtt  what the public sees\n  the rest        the recordings from the room, untouched\n\nWithdrawn meetings and passages taken out are included. Keep them from the public.\n\nCheck that every file is whole:  sha256sum -c SHA256SUMS\n", p.name, all.len()))?;
     files.push("READ-ME.txt".into());
     let mut sums = String::new();
     for f in &files { sums += &format!("{}  {}\n", hash(&to.join(f))?, f.display()) }
@@ -76,7 +76,7 @@ pub fn export(db: &Db, data: &Path, slug: &str, to: &Path) -> Done {
     Ok(())
 }
 
-/// Remove a municipality and everything it has.  Its full name has to be written.
+/// Remove an organisation and everything it has.  Its full name has to be written.
 pub fn remove(db: &Db, data: &Path, slug: &str, name: &str) -> Done {
     let p = place(db, slug)?;
     let all = db.meetings(Some(p.id))?;

@@ -1,6 +1,6 @@
 // What all the pages share: the languages, and a few small helpers.
 // TEXT is put in front of this file: the words of texts.json.
-/** What the municipality has made its own. */
+/** What the organisation has made its own. */
 export const look = JSON.parse(document.documentElement.dataset.look || "{}");
 const NAMES = { nb: "Bokmål", nn: "Nynorsk", en: "English", ...look.languages };
 for (const l of Object.keys(NAMES)) TEXT[l] = { ...TEXT[l], ...look.texts?.[l] };
@@ -25,7 +25,7 @@ export const when = ms => t("when", { d: day(ms, { weekday: "long", day: "numeri
 /** The same, nearer: today and tomorrow by their names. */
 export const near = ms => { const d = x => day(x, { year: "numeric", month: "2-digit", day: "2-digit" }), h = day(ms, { hour: "2-digit", minute: "2-digit" }); return d(ms) === d(Date.now()) ? t("today", { t: h }) : d(ms) === d(Date.now() + 864e5) ? t("tomorrow", { t: h }) : when(ms); };
 /** An item by its number, unless its name has one already. */
-export const item = (n, title) => /^(sak|item)\b/i.test(title) ? title : t("on_item", { n, title });
+export const item = (n, title) => /^(sak|punkt|item)\b/i.test(title) ? title : t("on_item", { n, title });
 /** Hand a link on, by the telephone's own way or the clipboard.  `say` is told how it went. */
 export async function share(url, title, say) {
   const u = new URL(url, location.href).href;

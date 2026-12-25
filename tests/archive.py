@@ -61,7 +61,7 @@ def taken_out(d):
     assert r.post(f"/v1/meetings/{id}/withdraw", {})[0] == 200; soon("withdrawn", lambda: status(r, f"/api/meeting/{id}")[0] == 404); assert r.json("/api/svaledal/search?q=hemmelighet")["hits"] == []
     assert not r.json("/api/svaledal/meetings")["meetings"]; return f"none of {len(gone)} packets left"
 def handed_over(d):
-    """Everything of a municipality in ordinary files, new keys, and then nothing left."""
+    """Everything of an organisation in ordinary files, new keys, and then nothing left."""
     r, s, id, m = held(d, 6); run = lambda *a, ok=True: (x := subprocess.run([f"{station.BIN}/svale-relay", *a, "--data", r.d], capture_output=True, text=True), ok == (x.returncode == 0) or (_ for _ in ()).throw(AssertionError(x.stderr)))[0]
     out = f"{d}/out"; run("export", "svaledal", out); sums = subprocess.run(["sha256sum", "-c", "--quiet", "SHA256SUMS"], cwd=out, capture_output=True, text=True); assert sums.returncode == 0, sums.stdout
     for f in station.files(d): assert open(f, "rb").read() == open(f"{out}/{id}/{os.path.basename(f)}", "rb").read()
@@ -97,7 +97,7 @@ def leads(r, path):
     try: urllib.request.build_opener(Stay).open(r.url() + path, timeout=10)
     except urllib.error.HTTPError as e: return e.headers["Location"]
 def planned(d):
-    """The timetable, what the public says is wrong, and a municipality that keeps its recordings to itself."""
+    """The timetable, what the public says is wrong, and an organisation that keeps its recordings to itself."""
     r = Relay(d); now = int(time.time() * 1000); hour = 3_600_000
     new = lambda **k: r.post("/v1/plans", {"title": "Kommunestyret", "at": now + hour, "room": "Salen", "agenda": ["Budsjett", " "], **k})
     code, p = new(); assert code == 200 and p["agenda"] == ["Budsjett"], p; far = new(at=now + 48 * hour)[1]; assert new(title=" ")[0] == 400 and r.post("/v1/plans", {"title": "x", "at": now}, key=r.chamber)[0] == 401
@@ -118,7 +118,7 @@ def planned(d):
     r.post("/v1/settings", {"archive": True}, method="PUT"); assert status(r, m["video"], Range="bytes=0-9")[0] == 206
     return "shared, corrected by the public, and kept inside"
 def reshaped(d):
-    """The municipality's own look, keys that may do some things only, and an assistant's way in."""
+    """The organisation's own look, keys that may do some things only, and an assistant's way in."""
     r = Relay(d); s, id = begin(d, r); every = r.json("/v1/openapi.json"); assert every["paths"]["/v1/plans/{plan}"]["put"]["operationId"] == "change_plan"
     svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><script>alert(1)</script><path d="M0 0h9v9z"/></svg>'
     assert r.post("/v1/logo", {"image": svg}, method="PUT")[1]["logo"].startswith("/api/svaledal/logo?v=") and r.get("/api/svaledal/logo").decode() == svg; page = lambda: r.get("/svaledal").decode(); assert "/api/svaledal/logo?v=" in page()

@@ -1,4 +1,4 @@
-//! The pages themselves: the municipality's meetings, one meeting, and where
+//! The pages themselves: the organisation's meetings, one meeting, and where
 //! the clerk corrects captions.  All of it is inside the program.
 use crate::{chamber::Refuse, db::Place, live::iso, look::{logo_at, TEXTS}, Shared};
 use axum::{extract::{Path, RawQuery, State}, http::{header, StatusCode}, response::{Html, IntoResponse, Redirect, Response}};
@@ -6,14 +6,14 @@ use axum::{extract::{Path, RawQuery, State}, http::{header, StatusCode}, respons
 /// The values, the parts, and where the parts stand, in that order and in one file.
 const CSS: &str = concat!(include_str!("../web/tokens.css"), include_str!("../web/parts.css"), include_str!("../web/pages.css"));
 const BIRD: &str = "";
-/// What the pages of one municipality have in common: its style, logo and own words.
+/// What the pages of one organisation have in common: its style, logo and own words.
 fn own(app: &Shared, p: &Place, page: &str) -> String {
     let page = page.replace("<!--STYLE-->", "<link rel=\"stylesheet\" href=\"/api/{{SLUG}}/style.css\">").replacen("<html ", "<html data-look=\"{{LOOK}}\" ", 1);
     match logo_at(app, p) { Some(at) => page.replace("{{BIRD}}", &format!("<img class=\"own\" src=\"{at}\" alt=\"\">")).replace("/web/icon.svg", &at), None => page }
 }
 /// Everything is the server's own: no page of ours loads or tells anybody anything.
 const RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors ";
-/// Names a municipality can't have, since they are addresses of something else.
+/// Names an organisation can't have, since they are addresses of something else.
 pub const TAKEN: &[&str] = &["api", "live", "video", "web", "m", "p", "v1", "mcp", "rett", "admin", "design", "healthz"];
 
 fn escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
@@ -36,7 +36,7 @@ fn missing() -> Response {
     page(fill(include_str!("../web/missing.html"), &[]), "'none'", StatusCode::NOT_FOUND)
 }
 
-/// The only municipality there is, or a list to choose from.
+/// The only organisation there is, or a list to choose from.
 pub async fn front(State(app): State<Shared>) -> Result<Response, Refuse> {
     let all = app.db.places()?;
     if let [one] = &all[..] { return Ok(Redirect::temporary(&format!("/{}", one.slug)).into_response()) }

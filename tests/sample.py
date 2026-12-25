@@ -129,7 +129,7 @@ def record(file, picture=None):
 
 
 def fill(folder, picture=None):
-    """Five meetings that have been, in the database of a municipality that is already there."""
+    """Five meetings that have been, in the database of an organisation that is already there."""
     now = int(time.time() * 1000); c = sqlite3.connect(f"{folder}/svale.db"); first = None
     for title, days, items in MEETINGS:
         began = now - days * 86400000; id = f"svaledal-{began}"; d = f"{folder}/meetings/{id}"; os.makedirs(d)

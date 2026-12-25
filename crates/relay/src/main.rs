@@ -1,7 +1,7 @@
 //! The server: chambers connect out to it, the public watches from it.
 //!
 //!   svale-relay serve [--data DIR] [--listen 127.0.0.1:8080] [--media-ports 9001-9050] [--internal-webhooks]
-//!   svale-relay add SLUG NAME      a new municipality; prints its two keys, once
+//!   svale-relay add SLUG NAME      a new organisation; prints its two keys, once
 //!   svale-relay check [--data DIR]
 //!
 //! It speaks plain HTTP; a web server in front of it adds the certificate.
@@ -27,7 +27,7 @@ pub struct App {
     pub db: db::Db, pub data: PathBuf, pub packager: PathBuf,
     /// Whether messages may go to addresses inside the network the server is in.
     pub inside: bool,
-    /// The chambers that are connected, by municipality.
+    /// The chambers that are connected, by organisation.
     pub chambers: Mutex<HashMap<i64, OnLine>>,
     /// The meetings being sent.
     pub live: Mutex<HashMap<String, Sending>>,
@@ -123,7 +123,7 @@ async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<()
             if slug.is_empty() || !slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) { return Err("SLUG is the name in the address: small letters a-z and digits only.".into()) }
             if pages::TAKEN.contains(&slug.as_str()) { return Err(format!("\"{slug}\" is used by the server itself. Choose another.").into()) }
             let (chamber, admin) = db.add_place(slug, name)?;
-            println!("{name} is added. These keys are shown only now:\n  chamber key  {chamber}\n  admin key    {admin}");
+            println!("{name} is added. These keys are shown only now:\n  room key  {chamber}\n  admin key    {admin}");
             Ok(())
         }
         Some("list") => office::list(&db),

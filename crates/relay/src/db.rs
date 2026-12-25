@@ -21,7 +21,7 @@ CREATE TABLE log(meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE
 -- A line's number here is the meeting's n, times a million, and its own.
 CREATE VIRTUAL TABLE words USING fts5(text, speaker, tokenize='unicode61 remove_diacritics 0');
 ", "ALTER TABLE meetings ADD COLUMN item INTEGER;",
-// Set once the municipality has changed the agenda itself: the chamber no longer does.
+// Set once the organisation has changed the agenda itself: the chamber no longer does.
 "ALTER TABLE meetings ADD COLUMN agenda_own INTEGER NOT NULL DEFAULT 0;",
 // The timetable, and what the public has said is wrong in a transcript.
 "CREATE TABLE plans(id INTEGER PRIMARY KEY AUTOINCREMENT, place INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, title TEXT NOT NULL, at INTEGER NOT NULL, room TEXT NOT NULL, agenda TEXT NOT NULL,
@@ -53,7 +53,7 @@ pub struct Row { pub id: String, pub place: i64, pub title: String, pub began: u
     pub draft: Option<serde_json::Value>, pub draft_no: i64, pub approved_no: i64, pub out_no: i64, pub cuts: Vec<(u64, u64)>,
     /// How often the cuts have changed, and which of those the video was made for.
     pub cut_no: i64, pub made_no: i64,
-    /// Whether the municipality lets the public have its recordings.
+    /// Whether the organisation lets the public have its recordings.
     pub archive: bool }
 impl Row {
     /// The number of the video the public may see.
@@ -79,7 +79,7 @@ impl Db {
     }
     pub fn lock(&self) -> MutexGuard<'_, Connection> { self.0.lock().unwrap_or_else(|e| e.into_inner()) }
 
-    /// A new municipality; its two keys are shown once and only their hashes kept.
+    /// A new organisation; its two keys are shown once and only their hashes kept.
     pub fn add_place(&self, slug: &str, name: &str) -> R<(String, String)> {
         let (chamber, admin) = (secret(), secret());
         self.lock().execute("INSERT INTO places(slug,name,chamber_key,admin_key) VALUES(?,?,?,?)", params![slug, name, hash(&chamber), hash(&admin)])?;
@@ -329,7 +329,7 @@ impl Db {
         t.commit()
     }
 
-    // ---- the municipality's other systems ----
+    // ---- the organisation's other systems ----
 
     pub fn hooks(&self, place: Option<i64>) -> R<Vec<Hook>> {
         let c = self.lock();
@@ -343,7 +343,7 @@ impl Db {
         let secret = secret();
         t.execute("INSERT INTO hooks(place,url,secret,kinds) VALUES(?,?,?,?)", params![p.id, url, secret, js(&kinds)])?;
         let id = t.last_insert_rowid();
-        t.execute("INSERT INTO events(place,kind,body,at) VALUES(?,'hello',?,?)", params![p.id, serde_json::json!({"municipality": p.name, "webhook": id}).to_string(), now() as i64])?;
+        t.execute("INSERT INTO events(place,kind,body,at) VALUES(?,'hello',?,?)", params![p.id, serde_json::json!({"organisation": p.name, "webhook": id}).to_string(), now() as i64])?;
         t.execute("INSERT INTO deliveries(hook,event) VALUES(?,?)", params![id, t.last_insert_rowid()])?;
         t.commit()?;
         Ok((id, secret))
@@ -479,7 +479,7 @@ impl Db {
     }
     pub fn drop_tip(&self, id: &str, tip: i64) -> R<bool> { self.lock().execute("DELETE FROM tips WHERE meeting=? AND id=?", params![id, tip]).map(|n| n > 0) }
 }
-/// Something that has happened, as the municipality's other systems are told it.
+/// Something that has happened, as the organisation's other systems are told it.
 pub struct Event { pub id: i64, pub kind: String, pub body: String, pub at: i64, pub tries: u32 }
 impl Event { pub fn text(&self) -> String { format!("{{\"id\":{},\"type\":\"{}\",\"at\":{},\"data\":{}}}", self.id, self.kind, self.at, self.body) } }
 /// A system that is told.
@@ -544,7 +544,7 @@ mod tests {
         let chosen = make("Formannskapet", now() + 9 * 24 * 3600 * 1000, false); let nearer = make("Kommunestyret", now(), false);
         let mut m = Meeting { id: "9".into(), plan: Some(chosen), state: Some(State::Idle), ..m }; d.take(&p, &m).unwrap(); assert_eq!(of(chosen), None, "it has not begun");
         m.state = Some(State::Active); d.take(&p, &m).unwrap(); assert_eq!((of(chosen), of(nearer)), (Some(format!("{}-9", p.slug)), None), "the clerk's choice counts");
-        assert!(d.set_plan(&Plan { place: p.id + 1, ..d.plan(near).unwrap().unwrap() }).unwrap().is_none() && !d.drop_plan(p.id + 1, near).unwrap(), "another municipality can't change it");
+        assert!(d.set_plan(&Plan { place: p.id + 1, ..d.plan(near).unwrap().unwrap() }).unwrap().is_none() && !d.drop_plan(p.id + 1, near).unwrap(), "another organisation can't change it");
     }
     #[test]
     fn a_tip_never_writes_over_what_a_clerk_has_done() {
@@ -576,6 +576,6 @@ mod tests {
         assert_eq!(d.add_lines(p.id, &id, 1, &[line(2), line(3)]).unwrap(), 3);
         assert_eq!(d.add_lines(p.id, &id, 7, &[line(9)]).unwrap(), 3, "a hole is not made");
         assert_eq!(d.lines(&id, 0).unwrap(), [line(1), line(2), line(3)]);
-        assert!(d.add_lines(p.id + 1, &id, 3, &[line(4)]).is_err(), "another municipality can't write here");
+        assert!(d.add_lines(p.id + 1, &id, 3, &[line(4)]).is_err(), "another organisation can't write here");
     }
 }

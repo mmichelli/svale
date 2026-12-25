@@ -23,7 +23,7 @@ pub fn editor(tall: i32) -> (gtk::ScrolledWindow, gtk::TextView) {
 
 impl Page {
     pub fn new(ui: &Rc<Ui>) -> Rc<Page> {
-        let title = gtk::Entry::builder().text(t("Council")).css_classes(["title-entry"]).activates_default(true).build();
+        let title = gtk::Entry::builder().text(t("Untitled meeting")).css_classes(["title-entry"]).activates_default(true).build();
         let (scroll, agenda) = editor(260);
         let before = column(10); before.set_margin_bottom(14);
         let form = column(8);
@@ -87,7 +87,7 @@ impl Page {
 
     pub fn show(self: &Rc<Self>, s: &Value) {
         if !self.asked.replace(true) { self.check(); self.title.grab_focus(); }
-        let known = s["municipality"].is_string();
+        let known = s["organisation"].is_string();
         // The first time there is one thing to do.
         let connected = s["server"]["connected"] == true;
         if (known && !self.known.replace(known)) || self.connected.replace(connected) != connected { self.check() }
@@ -123,7 +123,7 @@ impl Page {
         let untouched = self.form() == *self.filled.borrow();
         // What was chosen may have been changed, moved or cancelled.
         let now = plans.iter().find(|p| self.chosen.get().is_some() && id(p) == self.chosen.get());
-        if self.chosen.get().is_some() && now.is_none() { if untouched { self.fill(None, (t("Council"), vec![], vec![])) } else { self.chosen.set(None) } }
+        if self.chosen.get().is_some() && now.is_none() { if untouched { self.fill(None, (t("Untitled meeting"), vec![], vec![])) } else { self.chosen.set(None) } }
         // Offered by itself once: the clerk may have chosen another meeting.
         let first = plans.first().filter(|p| self.chosen.get().is_none() && today(p) && self.offered.replace(id(p)) != id(p));
         if let (true, Some(p)) = (untouched, now.or(first)) { self.fill(id(p), planned(p)) }
@@ -161,7 +161,7 @@ impl Page {
             match plan {
                 Some(p) => return if me.chosen.get() != p["id"].as_i64() { me.choose(&p) },
                 // What was planned goes; what the clerk wrote stays.
-                None if me.form() == *me.filled.borrow() => me.fill(None, (t("Council"), vec![], vec![])),
+                None if me.form() == *me.filled.borrow() => me.fill(None, (t("Untitled meeting"), vec![], vec![])),
                 None => me.chosen.set(None),
             }
             me.list(); me.title.grab_focus();

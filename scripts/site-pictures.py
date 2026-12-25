@@ -25,7 +25,7 @@ def pictures(d):
     open(f"{d}/chamber.svg", "w").write(subprocess.run([sys.executable, f"{ROOT}/design/chamber.py"], capture_output=True, text=True, check=True).stdout)
     subprocess.run(["rsvg-convert", "-w", "1280", f"{d}/chamber.svg", "-o", f"{d}/chamber.png"], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-loop", "1", "-framerate", "25", "-i", f"{d}/chamber.png", "-t", "900", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", f"{d}/room.mp4"], check=True)
-    # A server with meetings that have been, meetings that are to be, and the municipality's shield.
+    # A server with meetings that have been, meetings that are to be, and the organisation's shield.
     r = server.Relay(d); r.p.terminate(); r.p.wait(); sample.fill(r.d, f"{d}/chamber.png"); r.start()
     day = datetime.datetime.now().replace(minute=0, second=0, microsecond=0)
     for title, days, hour, room, agenda, words in COMING:

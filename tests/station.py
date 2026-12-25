@@ -121,13 +121,13 @@ def assistant(d):
     assert use("go_to_item", to="next")["item"] == 1; assert "on item 1" in use("go_to_item", ok=False, to=2, **{"from": 2}); use("save_setup", ok=False, version="x", profile=setup); s.c.until("words", lambda x: x["line_count"] > 0); assert use("captions", last=1)["lines"][0]["text"]
     s.c.go("closed"); use("go_to_item", ok=False, to="next"); use("take_recess", ok=False); use("change_agenda", ok=False, agenda=["X"])
     # The station is started again: the assistant finds it.
-    s.c.go("ended"); s.c.ask("agenda", ok=False, agenda=["X"]); s.p.terminate(); s.p.wait(); s.start(); s.c.until("up", lambda x: x["municipality"])
+    s.c.go("ended"); s.c.ask("agenda", ok=False, agenda=["X"]); s.p.terminate(); s.p.wait(); s.start(); s.c.until("up", lambda x: x["organisation"])
     try: use("status")
     except AssertionError: use("status")
     return f"{len(names)} tools"
 def words(d):
     """Names the captions should get right: the room's, the meeting's, and those that come during it."""
-    s = Station(d, 'words = ["møtet satt = møtet lovlig satt", "budsjettet = feil"]\n' + PROFILE); c = s.c; c.until("read", lambda x: x["municipality"])
+    s = Station(d, 'words = ["møtet satt = møtet lovlig satt", "budsjettet = feil"]\n' + PROFILE); c = s.c; c.until("read", lambda x: x["organisation"])
     c.ask("new", ok=False, title="M", words=["a ="]); c.ask("new", title="M", agenda=["A"], words=["budsjettet = årsbudsjettet"]); c.at("idle"); c.until("a picture", lambda x: x["cameras"].get("a")); c.go("active")
     c.ask("words", words=["budsjettet = årsbudsjettet", "Formannskabet"]); c.until("three lines", lambda x: x["line_count"] >= 3); said = [l["text"] for l in c.state["lines"][:3]]
     assert said == ["Da er møtet lovlig satt, og jeg ønsker velkommen til kommunestyret.", "Første sak er årsbudsjettet for neste år.", "Jeg viser til innstillingen fra formannskapet."], said
@@ -135,7 +135,7 @@ def words(d):
 def profile(d):
     """A profile that is broken while in use, and put right."""
     s = Station(d, None); c = s.c; assert not c.ask("check")["result"]["ready"]; c.ask("new", ok=False, title="M")
-    p = f"{d}/profile/profile.toml"; open(p, "w").write(PROFILE); c.until("read", lambda x: x["municipality"]); assert c.ask("check")["result"]["ready"], c.ask("check")
+    p = f"{d}/profile/profile.toml"; open(p, "w").write(PROFILE); c.until("read", lambda x: x["organisation"]); assert c.ask("check")["result"]["ready"], c.ask("check")
     open(p, "w").write(PROFILE.replace("Kari Nordmann", "")); c.until("a problem", lambda x: x["problems"]); assert c.state["seats"][0]["name"] == "Kari Nordmann"
     open(p, "w").write(PROFILE.replace("Kari", "Karin")); c.until("put right", lambda x: not x["problems"] and x["seats"][0]["name"].startswith("Karin"))
     two = subprocess.run([f"{BIN}/svale-service", "--data", d], capture_output=True, text=True, timeout=5); assert two.returncode == 1 and "already" in two.stderr
@@ -144,7 +144,7 @@ def profile(d):
 def ready(d):
     """Before a meeting: what works is said to work, and nothing else is.  One that is not wanted is dropped."""
     rows = lambda x: {r["what"]: r for r in x["meeting"]["ready"]}; works = lambda x: {n: r["ok"] for n, r in rows(x).items()}
-    s = Station(d); c = s.c; c.until("read", lambda x: x["municipality"]); c.ask("new", title="M", agenda=["A"]); c.until("all of it", lambda x: works(x) == {"Picture": True, "Sound from the room": True, "Captions": True, "Server": True})
+    s = Station(d); c = s.c; c.until("read", lambda x: x["organisation"]); c.ask("new", title="M", agenda=["A"]); c.until("all of it", lambda x: works(x) == {"Picture": True, "Sound from the room": True, "Captions": True, "Server": True})
     assert "No server is chosen" in rows(c.state)["Server"]["note"]; ai = Guest(d, "assistant"); ai.ask("go", ok=False, to="ended"); c.ask("server", url="http://127.0.0.1:9", key="k" * 48); c.until("no answer", lambda x: not works(x)["Server"]); assert not c.ask("check")["result"]["ready"]
     c.ask("go", to="ended"); c.at("ended"); assert c.state["meeting"]["files"] == 0 and c.state["meeting"]["ready"] == [] and not files(d); c.ask("new", title="Ø", practice=True); c.at("idle"); c.ask("go", to="ended"); c.until("gone", lambda x: x["meeting"] is None)
     # A camera that is off and a microphone that is not there.

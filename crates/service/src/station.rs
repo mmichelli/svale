@@ -149,8 +149,8 @@ impl Station {
                 self.new_meeting(title, agenda(&planned("agenda", |p| &p.agenda)), words, v["practice"] == true, plan.map(|p| (p.id, p.at)))?;
             }
             "agenda" => {
-                if self.rules.want() == State::Closed && who == Who::Outside { return Err("Only the clerk in the room can do this during a closed session.".into()) }
-                // From then on it is the municipality's, on the server.
+                if self.rules.want() == State::Closed && who == Who::Outside { return Err("Only the person in the room can do this during a closed session.".into()) }
+                // From then on it is the organisation's, on the server.
                 if self.rules.want() == State::Ended { return Err("The meeting has ended. Its agenda can be put right on the server.".into()) }
                 let new = agenda(&v["agenda"]);
                 let m = self.meeting.as_mut().ok_or("There is no meeting yet.")?;
@@ -160,7 +160,7 @@ impl Station {
             "words" => {
                 let new = words(&v["words"])?;
                 let closed = self.rules.want() == State::Closed && who == Who::Outside;
-                if closed { return Err("Only the clerk in the room can do this during a closed session.".into()) }
+                if closed { return Err("Only the person in the room can do this during a closed session.".into()) }
                 self.meeting.as_mut().ok_or("There is no meeting yet.")?.words = new;
                 self.save()?;
             }
@@ -169,7 +169,7 @@ impl Station {
                 let (state, at) = (self.rules.want(), self.time());
                 let m = self.meeting.as_mut().ok_or("There is no meeting yet.")?;
                 if state == State::Ended { return Err("The meeting has ended.".into()) }
-                if state == State::Closed && who == Who::Outside { return Err("Only the clerk in the room can do this during a closed session.".into()) }
+                if state == State::Closed && who == Who::Outside { return Err("Only the person in the room can do this during a closed session.".into()) }
                 // Two that press at the same moment move it once.
                 if let Some(from) = v.get("from") { if from.as_u64() != m.item.map(|n| n as u64) { return Err(m.item.map_or("The meeting is not on any item now.".into(), |n| format!("The meeting is on item {n} now."))) } }
                 svale_core::agenda::go(&mut m.agenda, &mut m.item, to, (state == State::Active).then_some(at))?;
@@ -190,7 +190,7 @@ impl Station {
                 return self.go(who, to);
             }
             // Only a person can say that the room is still in use, or answer what the clerk was asked.
-            "decline" | "still_here" if who != Who::Clerk => return Err("Only the clerk in the room can do this.".into()),
+            "decline" | "still_here" if who != Who::Clerk => return Err("Only the person in the room can do this.".into()),
             "decline" => self.rules.decline(),
             "preset" => {
                 let (camera, preset) = (text("camera"), v["preset"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("Say which preset, by its number.")?);
@@ -202,7 +202,7 @@ impl Station {
                 if who != Who::Clerk { return Err("Only somebody at this computer can choose the server.".into()) }
                 let to = Address::new(&text("url"), &text("key"))?;
                 to.keep(&self.store.dir).map_err(|e| format!("The server's address can't be saved: {e}."))?;
-                // Another municipality has another timetable.
+                // Another organisation has another timetable.
                 if self.relay.to.as_ref().is_some_and(|old| *old != to) { self.plans.clear(); let _ = self.store.keep_plans(&[]); self.colour = None; let _ = self.store.keep_colour(&None); }
                 self.connect(to);
             }
@@ -213,7 +213,7 @@ impl Station {
                 return Ok(json!({"profile": p, "version": version(&text), "problems": self.problems}));
             }
             "save_profile" => {
-                if who != Who::Clerk && self.meeting.as_ref().is_some_and(|m| !m.ended()) { return Err("Only the clerk can change the setup during a meeting.".into()) }
+                if who != Who::Clerk && self.meeting.as_ref().is_some_and(|m| !m.ended()) { return Err("Only the person in the room can change the setup during a meeting.".into()) }
                 let p: Profile = serde_json::from_value(v["profile"].clone()).map_err(|e| format!("The setup can't be read: {e}."))?;
                 let file = self.profile_dir.join(profile::FILE);
                 let old = std::fs::read(&file).unwrap_or_default();
@@ -541,7 +541,7 @@ impl Station {
             }
             Heard::Said(FromServer::Ask { id, what }) => {
                 // Only what an outside system has a use for.
-                let r = match what["cmd"].as_str() { _ if self.meeting.as_ref().is_some_and(|m| m.practice) => Err("The chamber is practising.".into()), Some("go" | "agenda" | "item" | "preset") => self.asked(0, Who::Outside, &what), _ => Err("The chamber does not do that for others.".into()) };
+                let r = match what["cmd"].as_str() { _ if self.meeting.as_ref().is_some_and(|m| m.practice) => Err("The room is practising.".into()), Some("go" | "agenda" | "item" | "preset") => self.asked(0, Who::Outside, &what), _ => Err("The room does not do that for others.".into()) };
                 let offered = matches!(&r, Ok(v) if v["offered"] == true);
                 let item = self.meeting.as_ref().and_then(|m| m.item);
                 self.say(FromChamber::Answer { id, ok: r.is_ok(), error: r.err().unwrap_or_default(), offered, item });
@@ -692,7 +692,7 @@ impl Station {
                 "files": m.recordings.len(), "to_send": m.to_send().count(), "since": m.since, "delivered": m.delivered, "folder": self.store.folder(&m.id), "ready": self.ready(), "plan": m.plan, "at": m.at, "after": self.relay.after.as_ref().filter(|a| a.meeting == m.id)})),
             "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
             "quiet": self.quiet, "plans": self.coming(), "colour": self.colour,
-            "municipality": self.profile.as_ref().map(|p| &p.name), "problems": self.problems, "profile_folder": self.profile_dir,
+            "organisation": self.profile.as_ref().map(|p| &p.name), "problems": self.problems, "profile_folder": self.profile_dir,
             "seats": self.profile.as_ref().map(|p| p.seats.iter().map(|s| json!({"mic": s.mic_id, "name": s.speaker_name, "title": s.title_or_party})).collect::<Vec<_>>()),
             "speaking": self.director.speaking(), "cameras": self.cameras, "microphone": self.mic, "encoder": self.encoder, "model": self.model, "behind_ms": self.behind,
             "server": {"url": self.relay.to.as_ref().map(|t| &t.url), "connected": self.relay.up, "why": self.relay.why, "up": self.server_up, "watching": self.relay.viewers}, "trouble": self.trouble.values().collect::<Vec<_>>(),

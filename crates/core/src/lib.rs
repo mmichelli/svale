@@ -1,5 +1,5 @@
 //! What Svale knows and decides, with no window, camera or network: the
-//! meeting and who may change it, the municipality's profile, which camera
+//! meeting and who may change it, the organisation's profile, which camera
 //! to show, the captions, and what a window
 //! can be asked to do.
 pub mod agenda;

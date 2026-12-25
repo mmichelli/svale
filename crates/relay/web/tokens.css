@@ -28,7 +28,7 @@
 
   /* The grid: every page has the same three columns.  The margin holds when and who,
      the middle what, and the side what goes with it. */
-  --margin: 11rem; --aside: 24rem; --gutter: 2rem;
+  --margin: 11rem; --aside: 24rem; --gutter: 2rem; --stamp: 4.5rem;
 
   /* Space: how far apart things are says how much they have to do with each other. */
   --joined: .25rem;   /*  4: a name and the line that belongs to it */
@@ -46,19 +46,25 @@
   --round: .5rem; --corner: .75rem; --height: 2.75rem; --hair: 1px; --ring: 3px;
 
   /* Colour, by what it is for: the window's own.  The ground is the pale sky, what is written in is white on it,
-     and the band is white until the municipality gives it a colour. */
+     and the band is white until the organisation gives it a colour. */
   --page: #E1EBF4; --field: #FFFFFF; --ink: #131C2B; --soft: #45536A; --line: #B7C6D8; --edge: #76859A;
   --fill: #1F4DA1; --on-fill: #FFFFFF; --link: #1F4DA1; --tint: #C3DAEF; --mark: #FFE08A; --warn: #A8321A;
   --band: #FFFFFF; --on-band: #131C2B; --on-white: #131C2B; --air: #A8321A; --on-air: #FFFFFF;
+  /* The hall, where the picture is shown: dim, as a room is then.  It takes the organisation's colour, darkened. */
+  --hall: #14213D; --on-hall: #EEF3F9; --hall-soft: #A9B8D0; --now: #98C4EA; --on-now: #131C2B;
+  /* How far into an item the playing has come: the page sets it on each piece of the meeting's line. */
+  --at: 0%;
   --black: #0A0F18; --veil: rgb(10 15 24 / .65);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --page: #111827; --field: #1C2739; --ink: #EEF3F9; --soft: #AEBBCB; --line: #35435A; --edge: #7F8FA8; --fill: #A9C1F0; --on-fill: #111827; --link: #A9C1F0; --tint: #28354A; --mark: #6B5410; --warn: #FF9C82; --band: #1C2739; --on-band: #EEF3F9; }
+  :root { --page: #111827; --field: #1C2739; --ink: #EEF3F9; --soft: #AEBBCB; --line: #35435A; --edge: #7F8FA8; --fill: #A9C1F0; --on-fill: #111827; --link: #A9C1F0; --tint: #28354A; --mark: #6B5410; --warn: #FF9C82; --band: #1C2739; --on-band: #EEF3F9; --hall: #0A101D; }
 }
 /* Large spaces and large words shrink on a phone; what is near stays as near. */
 @media (max-width: 68rem) { :root { --margin: 8rem; --title: var(--presses) 3.5rem/3.5rem var(--face); } }
 @media (max-width: 40rem) {
   :root { --title: var(--presses) 2.25rem/2.5rem var(--face); --tighter: -.025em; --head: var(--presses) 2rem/2.25rem var(--face); --heading: var(--presses) 1.3125rem/1.75rem var(--face); --lead: var(--reads) 1.25rem/1.75rem var(--face); --caption: var(--reads) 1.625rem/2.125rem var(--face); --said: var(--reads) 1.125rem/1.75rem var(--face); --part: 1.5rem; --section: 2.25rem; --page-end: 2.5rem; --chapter: 3.5rem; --side: 1.25rem; --gutter: 1rem; }
 }
-/* On the municipality's colour the same parts are used, and only the values are others. */
+/* On the organisation's colour the same parts are used, and only the values are others. */
 .block { --page: var(--band); --ink: var(--on-band); --soft: var(--on-band); --link: var(--on-band); --edge: var(--on-band); --fill: var(--on-band); --on-fill: var(--on-white); --tint: color-mix(in srgb, var(--on-band) 14%, transparent); --warn: var(--on-band); background: var(--band); color: var(--on-band); }
+/* In the hall too. */
+.hall { --page: var(--hall); --field: color-mix(in srgb, var(--on-hall) 8%, var(--hall)); --ink: var(--on-hall); --soft: var(--hall-soft); --link: var(--on-hall); --edge: var(--hall-soft); --line: color-mix(in srgb, var(--on-hall) 24%, var(--hall)); --fill: var(--on-hall); --on-fill: var(--hall); --tint: color-mix(in srgb, var(--on-hall) 14%, var(--hall)); --warn: var(--on-hall); background: var(--hall); color: var(--on-hall); }

@@ -47,7 +47,7 @@ impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Refused::NotFrom(from, to) => write!(f, "A meeting that is {} can't go to {}.", from.name(), to.name()),
-            Refused::OnlyTheClerk => f.write_str("Only the clerk in the room can do this."),
+            Refused::OnlyTheClerk => f.write_str("Only the person in the room can do this."),
         }
     }
 }

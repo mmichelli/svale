@@ -1,4 +1,4 @@
-//! The meetings that are to be: made by the municipality, and there for
+//! The meetings that are to be: made by the organisation, and there for
 //! everybody to see, share and have in their own calendar.
 use crate::{chamber::{may, Refuse, READ}, db::{now, Place, Plan}, live::iso, public::{gone, kept}, Shared};
 use axum::{extract::{Path, State}, http::{header, HeaderMap, StatusCode}, response::{IntoResponse, Redirect, Response}, Json};
@@ -91,7 +91,7 @@ fn fold(out: &mut String, line: &str) {
     out.push_str("\r\n");
 }
 
-// ---- the municipality ----
+// ---- the organisation ----
 
 pub async fn all(State(app): State<Shared>, h: HeaderMap) -> Result<Json<Value>, Refuse> {
     let p = may(&app, &h, READ)?;

@@ -95,7 +95,7 @@ fn seen(app: &Shared, id: &str) -> Result<crate::db::Row, Refuse> { app.db.meeti
 pub async fn meetings(State(app): State<Shared>, Path(slug): Path<String>) -> Result<Response, Refuse> {
     let p = app.db.place(&slug)?.ok_or_else(gone)?;
     let all: Vec<Value> = app.db.meetings(Some(p.id))?.iter().filter(|m| !m.withdrawn).map(told).collect();
-    Ok(kept(Json(json!({"municipality": p.name, "archive": p.archive, "meetings": all})), "public, max-age=5", "application/json"))
+    Ok(kept(Json(json!({"organisation": p.name, "archive": p.archive, "meetings": all})), "public, max-age=5", "application/json"))
 }
 pub async fn meeting(State(app): State<Shared>, Path(id): Path<String>) -> Result<Response, Refuse> {
     let m = seen(&app, &id)?;

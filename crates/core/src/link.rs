@@ -27,7 +27,7 @@ pub struct Meeting {
     #[serde(default)] pub plan: Option<i64>,
 }
 
-/// A meeting in the municipality's timetable.
+/// A meeting in the organisation's timetable.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Plan { pub id: i64, pub title: String, pub at: u64, #[serde(default)] pub room: String, #[serde(default)] pub agenda: Vec<String>, #[serde(default)] pub words: Vec<String> }
 
@@ -66,7 +66,7 @@ pub enum FromServer {
     /// The next meetings in the timetable, all of them each time.
     Plans { plans: Vec<Plan> },
     After(After),
-    /// The colour of the municipality's pages, dark enough for white words on it; none for Svale's own.
+    /// The colour of the organisation's pages, dark enough for white words on it; none for Svale's own.
     Colour { colour: Option<String> },
     /// Something an outside system asks of the chamber: a command as a window
     /// gives it.  It never counts as the clerk's.

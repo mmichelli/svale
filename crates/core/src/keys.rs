@@ -59,7 +59,7 @@ pub const ACTIONS: &[Action] = &[
 pub fn can(id: &str, state: &Value) -> bool {
     let meeting = &state["meeting"];
     let wanted = meeting["wanted"].as_str().unwrap_or("ended");
-    let (under_way, known) = (wanted != "ended", state["municipality"].is_string());
+    let (under_way, known) = (wanted != "ended", state["organisation"].is_string());
     let items = meeting["agenda"].as_array().map_or(0, Vec::len) as u64;
     let item = meeting["item"].as_u64().unwrap_or(0);
     match id {
@@ -295,8 +295,8 @@ mod tests {
 
     #[test]
     fn only_what_can_be_done_now_is_offered() {
-        let room = |wanted: &str, item: Option<u64>| json!({"municipality": "Svaledal", "seats": [{}], "meeting": {"wanted": wanted, "agenda": [1, 2], "item": item}});
-        assert_eq!(offered(json!({"municipality": "Svaledal"})), ["new", "practise"]);
+        let room = |wanted: &str, item: Option<u64>| json!({"organisation": "Svaledal", "seats": [{}], "meeting": {"wanted": wanted, "agenda": [1, 2], "item": item}});
+        assert_eq!(offered(json!({"organisation": "Svaledal"})), ["new", "practise"]);
         assert_eq!(offered(room("ended", None)), ["new", "practise"]);
         assert_eq!(offered(room("idle", None)), ["live", "closed", "next", "undo", "item", "speaker", "agenda", "end"]);
         assert_eq!(offered(room("active", Some(1))), ["recess", "closed", "next", "undo", "item", "speaker", "agenda", "end"]);

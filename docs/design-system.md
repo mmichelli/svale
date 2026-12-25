@@ -154,10 +154,10 @@ The likely next thing is filled, one in each part. What is now lies on the tint 
 is heavier; it is never louder than the picture.
 
 Colours are named by what they are for: `page`, `field`, `ink`, `soft`, `line`,
-`edge`, `fill`, `link`, `tint`, `mark`, `warn`, `air`, `band`. The band at the top
-is white until the municipality chooses a colour; then the band takes it, and
-`look.rs` works out button, link and tint from it. `.block` puts the same parts on
-that colour by giving the names other values. A logo of one's own stands before the
+`edge`, `fill`, `link`, `tint`, `mark`, `warn`, `air`, `band`, `hall`, `now`. The band at the top
+is white until the organisation chooses a colour; then the band takes it, and
+`look.rs` works out button, link and tint from it, and the hall and what is lit in it.
+`.block` and `.hall` put the same parts on those colours by giving the names other values. A logo of one's own stands before the
 name; without one there is the name alone.
 
 ### What stands where
@@ -165,10 +165,14 @@ name; without one there is the name alone.
 *The first page* opens with one meeting: the one that is on, with its picture, or
 the next, with its agenda. Then search, what has been, and at the side what comes.
 
-*A meeting* has the picture and the agenda side by side, before, during and
-afterwards. What was said reads as minutes under it, and the picture goes along,
-small, while one reads. During the meeting the newest line is large and on top. On a
-phone the agenda gives way, so that the captions are near the picture.
+*A meeting* opens in the hall: a dim band in the organisation's colour, darkened, that holds
+the title, the picture with the agenda beside it, and under the picture the meeting as one
+line, each item as long as it took. The item that is on is lit in both. During the meeting
+the newest line stands large in the hall under the picture, and on a phone it comes before
+the agenda, so that the captions are near the picture. Under the hall, on the page, what was
+said reads as minutes: when, who and what. Search and *Follow the text* stay in sight while
+one reads; copying a link, the two downloads and reporting a mistake stand beside the note
+on how far the text can be trusted. The picture goes along, small, while one reads.
 
 *The clerk's page* opens with what waits for somebody. Lists are rows with one
 action each. The transcript reads as text, and a name or a line is a field where one

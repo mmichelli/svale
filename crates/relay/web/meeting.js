@@ -16,16 +16,27 @@ function drawRecorded() {
     if (only && !only.has(l)) continue;
     while (begun.length && begun[0].at_ms <= l.start_ms + 500) { const c = begun.shift(); list.append(el("div", { class: "case", id: `sak-${c.n}` }, el("small", {}, clock(c.at_ms)), el("h3", {}, c.title))); who = null; }
     // Whoever goes on speaking goes on in the same paragraph, until it is a long one.
-    if (l.speaker !== who || only || text.childElementCount >= 6) { list.append(el("div", { class: "turn" }, el("h3", {}, l.speaker !== who || only ? l.speaker || t("unknown") : "", el("small", {}, clock(l.start_ms))), text = el("p"))); who = l.speaker; }
+    if (l.speaker !== who || only || text.childElementCount >= 6) { list.append(el("div", { class: "turn" }, el("small", {}, clock(l.start_ms)), l.speaker !== who || only ? el("h3", {}, l.speaker || t("unknown")) : null, text = el("p"))); who = l.speaker; }
     text.append(el("a", { href: `?t=${Math.floor(l.start_ms / 1000)}`, "data-at": l.start_ms, onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); if (tipping) openTip(l); else go(l.start_ms); } }, ...marked(l.text, q)), " ");
   }
   if (only && !only.size) list.append(el("p", {}, t("no_hits", { q })));
   const note = $(".note"); note.textContent = m.captions_checked ? t("checked") : t("machine");
   $(".cases").replaceChildren(...m.agenda.map(c => { const at = c.at_ms; return el("li", { "data-n": c.n }, at == null ? el("span", {}, el("i", {}, t("not_timed")), el("b", {}, c.title)) : el("a", { href: `?sak=${c.n}`, onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); history.replaceState(null, "", `?sak=${c.n}`); go(at); } }, el("time", {}, clock(at)), el("b", {}, c.title))); }));
-  $("#text").href = m.captions;
+  $("#text").href = m.captions; drawLine();
   // The whole recording as one ordinary file, named after the meeting and its day.
   Object.assign($("#film"), { href: m.video, download: `${m.title} ${new Date(m.began).toLocaleDateString("sv-SE")}.mp4` });
 }
+/** The meeting as one line under the picture: each item as long as it took.  The agenda says the same in words. */
+function drawLine() {
+  const line = $(".line"), end = m.length_ms || video.duration * 1000 || 0, starts = m.agenda.filter(c => c.at_ms != null && c.at_ms < end).sort((a, b) => a.at_ms - b.at_ms);
+  line.hidden = !starts.length; if (line.hidden) return;
+  const parts = starts[0].at_ms > 0 ? [{ at_ms: 0, title: "" }, ...starts] : starts;
+  line.replaceChildren(...parts.map((c, n) => {
+    const to = parts[n + 1]?.at_ms ?? end, long = to - c.at_ms;
+    return el("i", { "data-at": c.at_ms, "data-to": to, title: c.title, style: `flex-grow: ${long}`, onclick: e => go(c.at_ms + long * e.offsetX / e.currentTarget.offsetWidth) });
+  }));
+}
+video.addEventListener("durationchange", () => { if (m?.video) { drawLine(); here(); } });
 function go(ms) { video.currentTime = ms / 1000 + .01; video.play().catch(() => {}); }
 /** In an agenda longer than its room the present item is brought into the middle, once for each change. */
 let inSight = "";
@@ -39,6 +50,7 @@ function here() {
   const ms = video.currentTime * 1000, c = caseAt(ms);
   for (const li of document.querySelectorAll(".cases li")) { li.classList.toggle("here", +li.dataset.n === c?.n); +li.dataset.n === c?.n ? li.setAttribute("aria-current", "true") : li.removeAttribute("aria-current"); }
   keepInSight();
+  for (const i of document.querySelectorAll(".line i")) { const at = +i.dataset.at, to = +i.dataset.to; i.classList.toggle("is", ms >= at && ms < to); i.style.setProperty("--at", `${Math.max(0, Math.min(1, (ms - at) / (to - at))) * 100}%`); }
   let now; for (const b of document.querySelectorAll(".said a")) { if (+b.dataset.at <= ms) now = b; else break; }
   const old = $(".said .here"); if (now === old) return;
   old?.classList.remove("here"); now?.classList.add("here");
@@ -74,7 +86,7 @@ $("form", tips).addEventListener("submit", async e => {
 $("#share").addEventListener("click", () => share(`/m/${id}`, document.title, x => { $("#shared").textContent = x; setTimeout(() => $("#shared").textContent = "", 4000); }));
 
 function showRecorded() {
-  stop(); $("#live").hidden = true; $(".tools").hidden = $(".words").hidden = false; stand(null);
+  stop(); onAir(false); $(".words").hidden = false; stand(null);
   if (video.dataset.src !== m.video) {
     const at = video.dataset.src ? video.currentTime : null; video.dataset.src = m.video; video.src = m.video; video.replaceChildren(el("track", { kind: "captions", srclang: "no", label: t("line_text"), src: m.captions }));
     const c = m.agenda.find(c => c.n === +ask.get("sak")), to = at ?? (c?.at_ms != null ? c.at_ms / 1000 : +ask.get("t") || 0);
@@ -84,6 +96,8 @@ function showRecorded() {
 }
 
 // ---- the broadcast ----
+/** What is being said stands in the hall, and what was said just before under it. */
+function onAir(on) { $("#live").hidden = $(".before").hidden = !on; }
 function stand(what) {
   $(".stand").hidden = !what; video.hidden = !!what;
   if (!what) return;
@@ -135,18 +149,18 @@ async function step() {
   try {
     m ??= {}; const n = await get(`/live/${id}/now.json`); away = false; Object.assign(m, { now: n }); drawAgenda();
     if (n.state === "ended") {
-      const r = await get(`/api/meeting/${id}`); Object.assign(m, r); $("#live").hidden = $("#badge").hidden = true; if (r.video) { showRecorded(); return; }
+      const r = await get(`/api/meeting/${id}`); Object.assign(m, r); onAir(false); $("#badge").hidden = true; if (r.video) { showRecorded(); return; }
       stop(); stand(r.archive ? "soon" : "over"); over = !r.archive; return;
     }
     if (n.state === "active" && n.sent) unstick(); else stood = { at: -1, since: Date.now() };
-    $("#live").hidden = n.state !== "active"; $("#badge").hidden = n.state !== "active";
+    onAir(n.state === "active"); $("#badge").hidden = n.state !== "active";
     if (n.state === "active" && n.sent) { stand(null); play(); } else if (n.state === "closed" || n.state === "idle" || (n.state === "recess" && !n.sent)) { stop(); stand(n.state); } else if (n.state === "recess") { stand(null); play(); }
     drawLive();
   } catch (e) { if (e.status === 404) { $("#trouble").textContent = t("nothing_here"); return; } away = true; }
   $("#trouble").textContent = away ? t("away") : "";
 }
 function draw() {
-  const at = +$("main").dataset.began; $(".when").textContent = day(at, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const at = +$("main").dataset.began; $(".when").textContent = day(at, { weekday: "long", day: "numeric", month: "long", year: "numeric" }); find.placeholder = t("in_meeting");
   if (m?.video) drawRecorded(); else if (m?.now) { said = ""; step(); }
   here();
 }

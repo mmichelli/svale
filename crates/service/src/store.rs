@@ -59,7 +59,7 @@ pub struct Store { pub dir: PathBuf }
 impl Store {
     fn planned(&self) -> PathBuf { self.dir.join("plans.json") }
     /// The timetable as the server last told it, for when the server is away.
-    /// The municipality's colour, as the server last said it.
+    /// The organisation's colour, as the server last said it.
     pub fn colour(&self) -> Option<String> { fs::read(self.dir.join("colour.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).flatten() }
     pub fn keep_colour(&self, c: &Option<String>) -> std::io::Result<()> { write_whole(&self.dir.join("colour.json"), &serde_json::to_vec(c)?) }
     pub fn plans(&self) -> Vec<link::Plan> { fs::read(self.planned()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }

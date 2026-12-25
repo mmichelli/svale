@@ -3,7 +3,7 @@
 import { browser, sleep } from "../tests/browser.mjs";
 const [url, key, out, id, ...names] = process.argv.slice(2), b = await browser(["--hide-scrollbars"]);
 // Wider where two things stand side by side, and taller where the picture would end before the point.
-const WIDE = { plan: [1040, 600], watch: [1280, 900], read: [1280, 1000], correct: [1280, 800], look: [1040, 1040] }, PHONE = [420, 750];
+const WIDE = { plan: [1040, 600], watch: [1280, 900], read: [1280, 1300], correct: [1280, 800], look: [1040, 1040] }, PHONE = [420, 750];
 const settled = t => t.js(() => document.fonts.ready.then(() => new Promise(r => setTimeout(r, 400))));
 const still = (t, at) => t.js(at => new Promise(r => { const v = document.querySelector("video"); v.pause(); v.onseeked = () => setTimeout(r, 900); v.currentTime = at; }), at);
 // The clerk's pages open with the key; `part` is the place in their menu.

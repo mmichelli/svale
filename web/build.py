@@ -145,7 +145,7 @@ def scene(name, alt):
 
 
 WINDOW = {"ready", "room", "shut"}  # the window in the chamber; the others are the server's pages
-SIZE = {"plan": (2080, 1200), "room": (2560, 1600), "ready": (2560, 1600), "shut": (2560, 1600), "watch": (2560, 1800), "read": (2560, 2000), "correct": (2560, 1600), "look": (2080, 2080)}  # the others are 2080 by 1400, as scripts/site-pictures.py takes them
+SIZE = {"plan": (2080, 1200), "room": (2560, 1600), "ready": (2560, 1600), "shut": (2560, 1600), "watch": (2560, 1800), "read": (2560, 2600), "correct": (2560, 1600), "look": (2080, 2080)}  # the others are 2080 by 1400, as scripts/site-pictures.py takes them
 
 
 def shot(lang, name, eager=False):
@@ -576,7 +576,7 @@ docker compose up -d --build
 docker compose exec svale svale-relay add {t('acme "Acme"', 'eksempel "Eksempel AS"')}""") + rows([
     (t("A short name and a full one", "Et kort navn og et fullt"), t("The last command adds an organisation. Its pages are at <code>/acme</code>. Run it again for each further organisation on the same server.", "Den siste kommandoen legger til en organisasjon. Sidene dens ligger på <code>/eksempel</code>. Kjør den igjen for hver organisasjon til på samme server.")),
     (t("Two keys, shown once", "To nøkler, vist én gang"), t("The command shows them. Put them where you keep your passwords. A person should do this, not an assistant.", "Kommandoen viser dem. Legg dem der dere oppbevarer passordene. Dette skal et menneske gjøre, ikke en assistent.")),
-    (t("The room key", "Romnøkkelen"), t("Goes into the window in the room. The command calls it the chamber key.", "Skal inn i vinduet i rommet. Kommandoen kaller den «chamber key».")),
+    (t("The room key", "Romnøkkelen"), t("Goes into the window in the room.", "Skal inn i vinduet i rommet.")),
     (t("The admin key", "Adminnøkkelen"), t("Opens <code>/admin</code>: the meetings, the timetable, the look of the pages and every connection.", "Åpner <code>/admin</code>: møtene, møteplanen, utseendet på sidene og alle tilkoblinger.")),
     (t("See that it works", "Se at det virker"), t("<code>/healthz</code> says <code>\"ok\":true</code>, and <code>/acme</code> shows an empty archive.", "<code>/healthz</code> sier <code>\"ok\":true</code>, og <code>/eksempel</code> viser et tomt arkiv.")),
 ]) + '</div>')}

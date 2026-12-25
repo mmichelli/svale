@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn what_the_station_says_is_understood() {
-        assert_eq!(nb("There is no item 9. The last is 3."), "Det finnes ikke noen sak 9. Den siste er 3.");
+        assert_eq!(nb("There is no item 9. The last is 3."), "Det finnes ikke noe punkt 9. Det siste er 3.");
         assert_eq!(nb("A meeting that is ended can't go to on air."), "Et møte som er avsluttet, kan ikke bli direkte.");
         assert_eq!(nb("Nobody has translated this."), "Nobody has translated this.");
         assert_eq!(put("{} av {}", &["{}".into(), "2".into()]), "{} av 2");

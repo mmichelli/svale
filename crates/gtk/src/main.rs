@@ -123,7 +123,7 @@ fn build(app: &adw::Application, dir: PathBuf) {
             let first = ui.now.replace(s.clone()).is_null();
             let under_way = s["meeting"].is_object() && s["meeting"]["wanted"] != "ended";
             title.set_title(s["meeting"]["title"].as_str().filter(|_| under_way).unwrap_or("Svale"));
-            title.set_subtitle(s["municipality"].as_str().unwrap_or_default());
+            title.set_subtitle(s["organisation"].as_str().unwrap_or_default());
             if under_way { prepare.waits(s); meeting.show(s) } else { prepare.show(s) }
             stack.set_visible_child_name(if under_way { "meeting" } else { "prepare" });
             // `--setup room` opens it at once, for whoever installs Svale.

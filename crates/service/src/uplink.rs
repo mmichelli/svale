@@ -16,8 +16,8 @@ pub struct Address { pub url: String, pub key: String }
 impl Address {
     pub fn new(url: &str, key: &str) -> Result<Address, String> {
         let url = url.trim().trim_end_matches('/');
-        let uri: tungstenite::http::Uri = url.parse().map_err(|_| "That is not an address. It looks like https://moter.kommune.no.")?;
-        let host = uri.host().ok_or("That is not an address. It looks like https://moter.kommune.no.")?;
+        let uri: tungstenite::http::Uri = url.parse().map_err(|_| "That is not an address. It looks like https://meetings.example.org.")?;
+        let host = uri.host().ok_or("That is not an address. It looks like https://meetings.example.org.")?;
         match uri.scheme_str() {
             Some("https") => {}
             // The key would be readable on its way.
@@ -25,7 +25,7 @@ impl Address {
             _ => return Err("The address has to begin with https://.".into()),
         }
         if uri.path() != "/" || uri.query().is_some() { return Err("Give only the server's name, with nothing after it.".into()) }
-        if key.trim().is_empty() { return Err("The chamber key is missing. It was shown when the municipality was added on the server.".into()) }
+        if key.trim().is_empty() { return Err("The room key is missing. It was shown when the organisation was added on the server.".into()) }
         Ok(Address { url: url.into(), key: key.trim().into() })
     }
     pub fn host(&self) -> String { self.url.parse::<tungstenite::http::Uri>().ok().and_then(|u| u.host().map(String::from)).unwrap_or_default() }
@@ -76,7 +76,7 @@ impl Uplink {
 
 fn talk(to: &Address, rx: &mpsc::Receiver<FromChamber>, stop: &AtomicBool, tell: impl Fn(Heard)) -> Result<(), String> {
     let mut request = format!("ws{}/v1/agent/connect", to.url.strip_prefix("http").unwrap_or_default()).into_client_request().map_err(|e| e.to_string())?;
-    let key = format!("Bearer {}", to.key).parse().map_err(|_| "The chamber key has signs in it that can't be sent.")?;
+    let key = format!("Bearer {}", to.key).parse().map_err(|_| "The room key has signs in it that can't be sent.")?;
     request.headers_mut().insert("Authorization", key);
     let (host, tls) = (to.host(), to.url.starts_with("https"));
     let port = request.uri().port_u16().unwrap_or(if tls { 443 } else { 80 });
@@ -89,7 +89,7 @@ fn talk(to: &Address, rx: &mpsc::Receiver<FromChamber>, stop: &AtomicBool, tell:
     let tcp = tcp?;
     tcp.set_read_timeout(Some(Duration::from_secs(10))).and_then(|_| tcp.set_write_timeout(Some(Duration::from_secs(10)))).map_err(|e| e.to_string())?;
     let (mut ws, _) = tungstenite::client_tls(request, tcp).map_err(|e| match e {
-        tungstenite::HandshakeError::Failure(Error::Http(r)) if r.status() == 401 => "The server does not know this chamber key.".to_string(),
+        tungstenite::HandshakeError::Failure(Error::Http(r)) if r.status() == 401 => "The server does not know this room key.".to_string(),
         tungstenite::HandshakeError::Failure(Error::Http(r)) => format!("The server answered {}.", r.status()),
         e => format!("{host}: {e}."),
     })?;

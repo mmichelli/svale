@@ -1,4 +1,4 @@
-//! Telling the municipality's other systems: in order, each until it is taken.
+//! Telling the organisation's other systems: in order, each until it is taken.
 use crate::{db::{hex, now, Hook}, Shared};
 use hmac::{Hmac, Mac};
 use std::{net::{IpAddr, SocketAddr}, time::Duration};
@@ -10,7 +10,7 @@ pub fn sign(secret: &str, at: u64, body: &str) -> String {
     format!("t={at},v1={}", hex(&m.finalize().into_bytes()))
 }
 
-/// Whether an address belongs to the public internet.  One municipality must
+/// Whether an address belongs to the public internet.  One organisation must
 /// not be able to have the server knock on doors inside its own network.
 fn public(ip: IpAddr) -> bool {
     match ip.to_canonical() {

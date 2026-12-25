@@ -76,14 +76,14 @@ def practice(d):
     c.go("recess"); c.ask("go", to="ended"); c.until("over", lambda x: x["meeting"] is None); time.sleep(1); assert not os.listdir(f"{d}/meetings"), "something was kept"; assert not r.rows("SELECT id FROM meetings"), "the server heard of it"
     c.ask("new", title="Kommunestyret"); c.at("idle"); soon("the real one is known", lambda: r.rows("SELECT id FROM meetings")); c.go("active"); c.until("the public has it", lambda x: x["server"]["up"], 20); return "nothing left, and the real one after it reached the public"
 def coloured(d):
-    """The municipality's colour is behind the speaker's name and the words of a pause, also without the server."""
+    """The organisation's colour is behind the speaker's name and the words of a pause, also without the server."""
     r = Relay(d); assert r.post("/v1/look", {"colour": "#00663C"}, method="PUT")[0] == 200; s = Station(d); c = s.c; c.ask("server", url=r.url(), key=r.chamber); c.until("the colour", lambda x: x["colour"] == "#00663C", 20)
     r.p.kill(); r.p.wait(); s.p.kill(); s.p.wait(); s.start(); c = s.c; c.ask("new", title="M", agenda=["A"]); c.at("idle"); c.go("active"); c.ask("speaker", mic="1"); time.sleep(4); c.go("recess"); time.sleep(3); c.go("ended"); time.sleep(1)
     def at(f, t, x, y): return tuple(subprocess.run(["ffmpeg", "-v", "error", "-sseof", str(t), "-i", f, "-frames:v", "1", "-vf", f"scale=1280:720,crop=2:2:{x}:{y},scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout)
     near = lambda p: len(p) == 3 and all(abs(a - b) < 14 for a, b in zip(p, (0, 0x66, 0x3C))); files = station.files(d); seen = [at(f, t, x, y) for f in files for t, x, y in ((-1, 640, 100), (-4.5, 600, 600), (-1, 600, 600))]
     assert near(seen[0]) or near(seen[-3]), seen; assert near(seen[1]) or near(seen[-1]), seen; return "behind the name and in the pause"
 def planned(d):
-    """The timetable reaches the clerk, follows what the municipality does, is there without the server, and the meeting is the one that was chosen."""
+    """The timetable reaches the clerk, follows what the organisation does, is there without the server, and the meeting is the one that was chosen."""
     r = Relay(d); now = int(time.time() * 1000); add = lambda t, h, **a: r.post("/v1/plans", {"title": t, "at": now + int(h * 3_600_000), **a})[1]["id"]; hour = 3_600_000
     near, far, off = add("Kommunestyret", .5, agenda=["Budsjett"], words=["Elvebakken"], room="Salen"), add("Formannskapet", 200, agenda=["Skole", "Vei"]), add("Avlyst", 3); add("Forbi", -9)
     s = Station(d); c = s.c; ids = lambda x: [p["id"] for p in x["plans"]]; c.ask("server", url=r.url(), key=r.chamber); c.until("the timetable", lambda x: ids(x) == [near, off, far]); assert c.state["plans"][0]["room"] == "Salen"
@@ -119,8 +119,8 @@ def chamber_dies(d):
     assert r.chamber not in json.dumps(s.c.state), "the key is shown"
     return "an ended meeting was sent afterwards"
 def strangers(d):
-    """Wrong keys, another municipality, bad names, a damaged file."""
-    r = Relay(d); s = Station(d); c = s.c; c.ask("server", ok=False, url="http://moter.example", key="x"); c.ask("server", url=r.url(), key="0" * 48); c.until("told why", lambda x: "does not know this chamber key" in x["server"]["why"])
+    """Wrong keys, another organisation, bad names, a damaged file."""
+    r = Relay(d); s = Station(d); c = s.c; c.ask("server", ok=False, url="http://moter.example", key="x"); c.ask("server", url=r.url(), key="0" * 48); c.until("told why", lambda x: "does not know this room key" in x["server"]["why"])
     Guest(d, "assistant").ask("server", ok=False, url=r.url(), key=r.chamber); c.ask("server", url=r.url(), key=r.chamber); c.until("connected", lambda x: x["server"]["connected"]); c.ask("new", title="M"); c.at("idle"); id = "svaledal-" + c.state["meeting"]["id"]; soon("known", lambda: r.json(f"/live/{id}/now.json"))
     other = subprocess.run([f"{BIN}/svale-relay", "add", "nabo", "Nabo", "--data", r.d], capture_output=True, text=True).stdout; theirs_admin = re.findall(r"[0-9a-f]{48}", other)[1]
     assert r.post(f"/v1/meetings/{id}/state", {"state": "active"}, theirs_admin)[0] == 404 and r.post(f"/v1/meetings/{id}/state", {"state": "active"}, r.chamber)[0] == 401

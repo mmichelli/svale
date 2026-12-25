@@ -109,7 +109,7 @@ fn once(port: u64, passphrase: &str, stop: &AtomicBool) -> Result<String> {
     loop {
         if stop.load(Ordering::Relaxed) { return Ok("stopped".into()) }
         let Some(m) = bus.timed_pop_filtered(gst::ClockTime::from_mseconds(100), &[gst::MessageType::Error, gst::MessageType::Eos]) else { continue };
-        return Ok(match m.view() { gst::MessageView::Error(e) => e.error().to_string(), _ => "the chamber stopped sending".into() });
+        return Ok(match m.view() { gst::MessageView::Error(e) => e.error().to_string(), _ => "the room stopped sending".into() });
     }
 }
 

@@ -57,7 +57,7 @@ pub fn open(ui: &Rc<Ui>, at: &str) {
 
     // The room.
     let general = adw::PreferencesGroup::new();
-    let (name, sound) = (entry(&t("The municipality's name"), ""), entry(&t("The sound comes from"), "default"));
+    let (name, sound) = (entry(&t("The organisation's name"), ""), entry(&t("The sound comes from"), "default"));
     general.add(&name); general.add(&sound);
     let pictures = adw::PreferencesGroup::builder().title(t("Pictures")).build();
     let chosen: Vec<_> = [("logo", t("Logo in the corner")), ("recess", t("Shown in a recess")), ("closed_session", t("Shown when the meeting is closed"))].into_iter().map(|(k, title)| {
@@ -75,7 +75,7 @@ pub fn open(ui: &Rc<Ui>, at: &str) {
     let (add_seat, paste) = (gtk::Button::with_label(&t("Add a seat")), gtk::Button::with_label(&t("Paste a list")));
     buttons.append(&paste); buttons.append(&add_seat);
     let seat_box = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-    seat_box.set_placeholder(Some(&{ let l = label(&t("Nobody yet. Paste a list from a spreadsheet: microphone, name and party.")); l.set_margin_top(18); l.set_margin_bottom(18); l.set_margin_start(14); l }));
+    seat_box.set_placeholder(Some(&{ let l = label(&t("Nobody yet. Paste a list from a spreadsheet: microphone, name and title.")); l.set_margin_top(18); l.set_margin_bottom(18); l.set_margin_start(14); l }));
     for w in [lead.upcast_ref::<gtk::Widget>(), buttons.upcast_ref(), seat_box.upcast_ref()] { sitting.append(w) }
 
     // Names and places.
@@ -245,7 +245,7 @@ impl Setup {
         let camera = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
         camera.set_selected(names.iter().skip(1).position(|n| Some(n.as_str()) == v["ptz_camera_id"].as_str()).map_or(0, |n| n as u32 + 1));
         camera.update_property(&[gtk::accessible::Property::Label(&t("Camera"))]);
-        let s = Rc::new(Seat { mic: field(&t("Mic."), &v["mic_id"], 4), name: field(&t("Name"), &v["speaker_name"], 18), title: field(&t("Party or title"), &v["title_or_party"], 12), camera, preset: field(&t("Preset"), &v["ptz_preset_id"], 5), was: v.clone() });
+        let s = Rc::new(Seat { mic: field(&t("Mic."), &v["mic_id"], 4), name: field(&t("Name"), &v["speaker_name"], 18), title: field(&t("Title"), &v["title_or_party"], 12), camera, preset: field(&t("Preset"), &v["ptz_preset_id"], 5), was: v.clone() });
         // The columns stand under each other whatever the camera is called.
         s.camera.set_size_request(165, -1); s.title.set_max_width_chars(12);
         s.mic.set_max_width_chars(6); s.preset.set_max_width_chars(6); s.name.set_hexpand(true);
@@ -263,7 +263,7 @@ impl Setup {
         s
     }
     fn paste(self: &Rc<Self>) {
-        let ask = adw::AlertDialog::new(Some(&t("Paste a list")), Some(&t("One person on each line: microphone, name and party. The list takes the place of the seats that are there now.")));
+        let ask = adw::AlertDialog::new(Some(&t("Paste a list")), Some(&t("One person on each line: microphone, name and title. The list takes the place of the seats that are there now.")));
         let (scroll, view) = editor(260); scroll.set_min_content_width(480);
         view.buffer().set_text(&self.seats.borrow().iter().map(|s| format!("{}; {}; {}\n", text(&s.mic), text(&s.name), text(&s.title))).collect::<String>());
         ask.set_extra_child(Some(&scroll));
@@ -311,8 +311,8 @@ impl Setup {
     fn server(self: &Rc<Self>, page: &gtk::Box) {
         let state = label(""); state.add_css_class("title-3");
         let more = label("");
-        let group = adw::PreferencesGroup::builder().description(t("The address and the key were shown when the municipality was added on the server.")).build();
-        let url = entry(&t("Address, such as https://moter.kommune.no"), self.ui.now.borrow()["server"]["url"].as_str().unwrap_or_default());
+        let group = adw::PreferencesGroup::builder().description(t("The address and the key were shown when the organisation was added on the server.")).build();
+        let url = entry(&t("Address, such as https://meetings.example.org"), self.ui.now.borrow()["server"]["url"].as_str().unwrap_or_default());
         let key = adw::PasswordEntryRow::builder().title(t("The room's key")).build();
         group.add(&url); group.add(&key);
         let connect = gtk::Button::builder().label(t("Connect")).halign(gtk::Align::Start).css_classes(["suggested-action", "pill"]).sensitive(false).build();

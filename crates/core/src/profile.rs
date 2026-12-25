@@ -1,4 +1,4 @@
-//! A municipality's profile: `profile.toml` and the pictures beside it.
+//! An organisation's profile: `profile.toml` and the pictures beside it.
 //! One that does not read, or that asks for something impossible, is refused
 //! whole, with everything that is wrong said at once and how to put it right.
 use serde::{Deserialize, Serialize};
@@ -9,7 +9,7 @@ pub const FILE: &str = "profile.toml";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
-    /// The municipality's name, as the public reads it.
+    /// The organisation's name, as the public reads it.
     pub name: String,
     #[serde(default)] pub logo: Option<Logo>,
     #[serde(default)] pub slates: Slates,
@@ -99,7 +99,7 @@ impl Profile {
     pub fn wrong(&self, folder: &Path) -> Vec<Problem> {
         let mut all = Vec::new();
         let mut say = |at: String, fix: String| all.push(Problem { at, fix });
-        if self.name.trim().is_empty() { say("name".into(), "Write the municipality's name.".into()) }
+        if self.name.trim().is_empty() { say("name".into(), "Write the organisation's name.".into()) }
 
         let pictures = [("logo.file", self.logo.as_ref().map(|l| &l.file)), ("slates.recess", self.slates.recess.as_ref()),
             ("slates.closed_session", self.slates.closed_session.as_ref()), ("slates.intro", self.slates.intro.as_ref()), ("lower_third", self.lower_third.as_ref())];

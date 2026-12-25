@@ -31,7 +31,7 @@ a:hover, .plainly:hover { text-decoration-thickness: 2px; }
 /* Button.  One in each part is filled: the likely next thing. */
 button, input, textarea, select { font: inherit; color: inherit; }
 button, select, summary { cursor: pointer; }
-.do { display: inline-flex; align-items: center; justify-content: center; min-height: var(--height); padding: var(--close) var(--apart); border: var(--hair) solid var(--fill); border-radius: var(--round); background: var(--fill); color: var(--on-fill); font: var(--label); text-decoration: none; }
+.do { display: inline-flex; align-items: center; justify-content: center; gap: var(--close); min-height: var(--height); padding: var(--close) var(--apart); border: var(--hair) solid var(--fill); border-radius: var(--round); background: var(--fill); color: var(--on-fill); font: var(--label); text-decoration: none; }
 .do:hover { background: color-mix(in srgb, var(--fill) 85%, var(--on-fill)); }
 .do.quiet { border-color: var(--edge); background: none; color: var(--ink); }
 .do.quiet:hover { background: var(--tint); }
@@ -65,7 +65,7 @@ li:hover > .written { border-color: var(--edge); }
 .written:focus { border-color: var(--link); background: var(--field); }
 
 /* How it stands, in words.  Only what is on air, or late, is filled. */
-.onair, .late { padding: var(--joined) var(--close); background: var(--air); color: var(--on-air); font: var(--label); }
+.onair, .late { padding: var(--joined) var(--close); border-radius: var(--round); background: var(--air); color: var(--on-air); font: var(--label); }
 .cancelled, .bad { color: var(--warn); font-weight: var(--heads); }
 .state { min-height: 1.55em; }
 .state:empty { min-height: 0; }
@@ -88,18 +88,46 @@ li:hover > .written { border-color: var(--edge); }
 .rows .is:last-child { grid-column: 2 / -1; }
 .rows > li > form { grid-column: 1 / -1; padding-block: var(--inside); }
 
-/* What was said: who and when in the margin, what in the column. */
+/* What was said: when, who and what, side by side.  Each sentence leads to its place in the video. */
+.turn, .case { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--close); align-items: baseline; }
 .turn h3 { font: var(--label); }
-.turn h3 small { margin-left: var(--close); font: var(--small); color: var(--soft); }
-.turn p { font: var(--said); }
+.turn small, .case small { font: var(--small); color: var(--soft); font-variant-numeric: tabular-nums; }
+.turn p { grid-column: 1 / -1; font: var(--said); }
+.case h3 { font: var(--heading); letter-spacing: var(--snug); }
 @media (min-width: 40.01rem) {
-  .turn { display: grid; grid-template-columns: var(--margin) minmax(0, 1fr); column-gap: var(--gutter); align-items: baseline; }
-  .turn h3 small { display: block; margin: 0; }
-  .turn p { grid-column: 2; }
+  .turn, .case { grid-template-columns: var(--stamp) var(--margin) minmax(0, 1fr); column-gap: var(--gutter); }
+  .turn small, .case small { grid-column: 1; }
+  .turn h3 { grid-column: 2; }
+  .turn p { grid-column: 3; }
+  .case h3 { grid-column: 2 / -1; }
+  /* While it is said there are no times yet: who, and what. */
+  .before .turn { grid-template-columns: var(--margin) minmax(0, 1fr); }
+  .before .turn h3 { grid-column: 1; }
+  .before .turn p { grid-column: 2; }
 }
 .turn a { color: inherit; text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .turn a:hover { background: var(--tint); }
-.turn .now { font: var(--caption); letter-spacing: var(--snug); min-height: 5rem; }
+/* What is being said: the newest line, large. */
+.live > .edge { color: var(--soft); }
+.now { font: var(--caption); letter-spacing: var(--snug); min-height: 5rem; }
+
+/* A tool: a sign and a word, with no frame.  What is on is filled. */
+.act { display: inline-flex; align-items: center; gap: var(--close); min-height: var(--height); padding: 0 var(--inside); border: 0; border-radius: var(--round); background: none; color: var(--ink); font: var(--label); text-decoration: none; }
+.act:hover { background: var(--tint); }
+.act[aria-pressed=true], .act[aria-pressed=true]:hover { background: var(--fill); color: var(--on-fill); }
+.sign { flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Looking for something: the glass stands in the field. */
+.look { display: flex; align-items: center; gap: var(--close); min-height: var(--height); padding: 0 var(--inside); border: var(--hair) solid var(--edge); border-radius: var(--round); background: var(--field); color: var(--soft); }
+.look input { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink); }
+.look input:focus-visible { outline: 0; }
+.look:focus-within { outline: var(--ring) solid var(--link); outline-offset: 2px; }
+::placeholder { color: var(--soft); opacity: 1; }
+
+/* The meeting as one line: each item as long as it took.  What has been played is lit, and a dot stands where one is. */
+.line { display: flex; gap: var(--joined); }
+.line i { position: relative; flex: 1 1 0; min-width: var(--close); height: 1.5rem; cursor: pointer; }
+.line i::before { content: ""; position: absolute; inset: 0; height: .5rem; margin: auto 0; border-radius: var(--round); background: linear-gradient(to right, var(--now) var(--at), var(--line) var(--at)); }
+.line i.is::after { content: ""; position: absolute; left: var(--at); top: 50%; width: 1rem; height: 1rem; translate: -50% -50%; border-radius: var(--round); background: var(--ink); }
 
 /* A suggestion from the public */
 .tip { display: grid; gap: var(--close); padding: var(--inside); border-radius: var(--round); background: var(--tint); }

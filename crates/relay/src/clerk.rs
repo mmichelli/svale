@@ -1,4 +1,4 @@
-//! What the municipality does with its meetings, with its admin key.
+//! What the organisation does with its meetings, with its admin key.
 use crate::{archive, chamber::{may, Refuse, CAN, READ}, db::{now, Place, Row, Used}, hooks, Shared};
 use axum::{extract::{Path, Query, State}, http::{HeaderMap, StatusCode}, Json};
 use serde::Deserialize;
@@ -30,7 +30,7 @@ fn about(m: &Row) -> Value {
 
 pub async fn all(State(app): State<Shared>, h: HeaderMap) -> Answer {
     let p = may(&app, &h, READ)?;
-    Ok(Json(json!({"municipality": p.name, "slug": p.slug, "keep_days": p.keep_days, "archive": p.archive, "look": p.look, "logo": crate::look::logo_at(&app, &p), "chamber_connected": app.chambers.lock().unwrap().contains_key(&p.id),
+    Ok(Json(json!({"organisation": p.name, "slug": p.slug, "keep_days": p.keep_days, "archive": p.archive, "look": p.look, "logo": crate::look::logo_at(&app, &p), "chamber_connected": app.chambers.lock().unwrap().contains_key(&p.id),
         "meetings": app.db.meetings(Some(p.id))?.iter().map(|m| { let mut v = about(m); v["tips"] = app.db.tip_count(&m.id)?.into(); Ok(v) }).collect::<Result<Vec<_>, Refuse>>()?})))
 }
 pub async fn one(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>) -> Answer {
@@ -117,7 +117,7 @@ pub async fn withdraw(State(app): State<Shared>, h: HeaderMap, Path(id): Path<St
 
 /// What is kept, what the public gets, and which systems are told.
 fn told(app: &Shared, p: &Place) -> Answer {
-    Ok(Json(json!({"municipality": p.name, "slug": p.slug, "keep_days": p.keep_days, "archive": p.archive,
+    Ok(Json(json!({"organisation": p.name, "slug": p.slug, "keep_days": p.keep_days, "archive": p.archive,
         "webhooks": app.db.hooks(Some(p.id))?.iter().map(|h| json!({"id": h.id, "url": h.url, "events": h.kinds, "waiting": h.waiting, "wrong": h.wrong})).collect::<Vec<_>>()})))
 }
 pub async fn settings(State(app): State<Shared>, h: HeaderMap) -> Answer { let p = may(&app, &h, READ)?; told(&app, &p) }

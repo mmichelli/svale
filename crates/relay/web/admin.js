@@ -22,7 +22,7 @@ async function load() {
 const link = (href, text, more = {}) => el("a", { href, ...more, onclick: async e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); history.pushState(null, "", href); editing = made = null; await load(); $("#desk h1")?.focus(); } }, text);
 function draw() {
   if (!all || !gate.hidden) return;
-  $("#place").textContent = all.municipality;
+  $("#place").textContent = all.organisation;
   const now = part(); $(".parts").hidden = false; $(".parts").setAttribute("aria-label", t("parts"));
   $(".parts").replaceChildren(...Object.entries(PARTS).map(([at, name]) => link(at ? `/admin?part=${at}` : "/admin", t(`part_${name}`), { "aria-current": name === now && (one ? "true" : "page") })));
   $(".parts [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -80,7 +80,7 @@ function drawPlans() {
 }
 // ---- what the public gets, and how it looks ----
 const OURS = "#1f4da1";
-/** The municipality's own mark before its name, or the name alone. */
+/** The organisation's own mark before its name, or the name alone. */
 const logoIn = (home, src) => { home.querySelector("img")?.remove(); if (src) home.prepend(Object.assign(home.ownerDocument.createElement("img"), { className: "own", src, alt: "" })); };
 function drawPublic() {
   const look = teller(), give = teller(), want = { colour: all.look.colour ?? null, logo: undefined };

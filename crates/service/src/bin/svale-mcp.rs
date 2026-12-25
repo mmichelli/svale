@@ -12,10 +12,10 @@ mod place;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::{Path, PathBuf}, process::{Command, Stdio}, time::{Duration, Instant}};
 
-const HELP: &str = "Svale shows, captions and keeps a municipality's council meetings. This computer is the one in the chamber.\n\
-To set a room up: call `status` and `devices`, ask the person for the municipality's name, the cameras and the list of seats (microphone, name, party), then `read_setup`, change it, `save_setup`, and `check`. Go on until `check` says it is ready, then `prepare_meeting` with practice true so that they can try it.\n\
+const HELP: &str = "Svale shows, captions and keeps an organisation's meetings: lectures, conferences, all-hands, councils. This computer is the one in the room.\n\
+To set a room up: call `status` and `devices`, ask the person for the organisation's name, the cameras and the list of seats (microphone, name, title), then `read_setup`, change it, `save_setup`, and `check`. Go on until `check` says it is ready, then `prepare_meeting` with practice true so that they can try it.\n\
 The server's address and key are entered by a person in Svale's window, under \"Rommet og tjeneren\". Do not ask for the key.\n\
-You can never put the room on air. `ask_to_start` only asks the clerk, who presses the button. During a closed session nothing can be done from here.";
+You can never put the room on air. `ask_to_start` only asks the person in the room, who presses the button. During a closed session nothing can be done from here.";
 
 fn tools() -> Value {
     let tool = |name: &str, about: &str, reads: bool, fields: Value, needed: &[&str]| json!({"name": name, "description": about, "inputSchema": {"type": "object", "properties": fields, "required": needed, "additionalProperties": false}, "annotations": {"readOnlyHint": reads, "destructiveHint": false, "openWorldHint": false}});
@@ -29,16 +29,16 @@ fn tools() -> Value {
         tool("save_setup", "Save the room's whole setup. It is refused whole if anything is wrong, with everything that is wrong and how to put it right. Not during a meeting.", false, json!({
             "version": {"type": "string", "description": "From read_setup"},
             "profile": {"type": "object", "required": ["name"], "properties": {
-                "name": {"type": "string", "description": "The municipality's name, as the public reads it"},
+                "name": {"type": "string", "description": "The organisation's name, as the public reads it"},
                 "sound": {"type": "string", "description": "\"default\", a source from `devices`, or an rtsp:// address"},
                 "camera": {"type": "array", "items": {"type": "object", "required": ["id", "source"], "properties": {"id": {"type": "string", "description": "A name, such as \"Talerstol\""}, "source": {"type": "string"}, "control": {"type": ["string", "null"], "description": "VISCA over IP address and port of a camera that can turn, such as 192.168.1.20:52381"}, "wide_preset": {"type": ["integer", "null"], "description": "The preset that shows the whole room"}}}},
                 "seat": {"type": "array", "items": {"type": "object", "required": ["mic_id", "speaker_name"], "properties": {"mic_id": {"type": "string"}, "speaker_name": {"type": "string"}, "title_or_party": {"type": "string"}, "ptz_camera_id": {"type": ["string", "null"]}, "ptz_preset_id": {"type": ["integer", "null"]}, "gain_offset_db": {"type": "number"}}}},
                 "words": words, "logo": {"type": ["object", "null"]}, "slates": {"type": "object"}, "rules": {"type": "object"}, "lower_third": {"type": ["string", "null"]}}}}), &["version", "profile"]),
-        tool("prepare_meeting", "Make the next meeting ready. Give a title, or choose one from the timetable with `plan`. Nothing is sent or recorded until the clerk starts it.", false, json!({"title": {"type": "string"}, "agenda": agenda, "words": words, "plan": {"type": "integer", "description": "The id of a planned meeting, from `plans` in `status`. Its name, agenda and words are used where you give none"}, "practice": {"type": "boolean", "description": "A rehearsal that nobody outside can see and that is thrown away afterwards"}}), &[]),
+        tool("prepare_meeting", "Make the next meeting ready. Give a title, or choose one from the timetable with `plan`. Nothing is sent or recorded until the person in the room starts it.", false, json!({"title": {"type": "string"}, "agenda": agenda, "words": words, "plan": {"type": "integer", "description": "The id of a planned meeting, from `plans` in `status`. Its name, agenda and words are used where you give none"}, "practice": {"type": "boolean", "description": "A rehearsal that nobody outside can see and that is thrown away afterwards"}}), &[]),
         tool("change_agenda", "Put a new agenda in place of the old one. Items that keep their name keep their time.", false, json!({"agenda": agenda}), &["agenda"]),
         tool("meeting_words", "Put a new list of names and places for this meeting in place of the old one. Look through the agenda and its papers for them. Those that are the same in every meeting belong in the room's setup.", false, json!({"words": words}), &["words"]),
         tool("go_to_item", "Move the meeting to an agenda item. The public sees which item it is on, and the recording is marked.", false, json!({"to": {"description": "\"next\", \"previous\", or the item's number counted from 1", "anyOf": [{"type": "integer"}, {"type": "string", "enum": ["next", "previous"]}]}, "from": {"type": ["integer", "null"], "description": "The item you believe it is on. If somebody has moved it meanwhile, nothing happens."}}), &["to"]),
-        tool("ask_to_start", "Ask the clerk to start, or to go on after a recess. A question appears in their window; only they can answer it.", false, json!({}), &[]),
+        tool("ask_to_start", "Ask the person in the room to start, or to go on after a recess. A question appears in their window; only they can answer it.", false, json!({}), &[]),
         tool("take_recess", "Put the room in recess: the public sees the recess picture and hears nothing.", false, json!({}), &[]),
         tool("captions", "The latest lines of what was said, with who said it.", true, json!({"last": {"type": "integer", "minimum": 1, "maximum": 200}}), &[]),
     ])

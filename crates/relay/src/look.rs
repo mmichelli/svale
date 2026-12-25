@@ -1,4 +1,4 @@
-//! How a municipality's pages look: its own colour, logo, texts, languages
+//! How an organisation's pages look: its own colour, logo, texts, languages
 //! and links.  One colour is enough.  The others are worked out from it, so
 //! that everything can be read whatever colour is chosen.
 use svale_core::colour::{contrast, hex, mix, rgb, until_seen, Rgb, BLACK, WHITE};
@@ -60,7 +60,7 @@ impl Look {
         let mut out = String::new();
         if let Some(c) = instead.or_else(|| self.colour.as_deref().and_then(rgb)) {
             let (l, d) = (light(c), dark(c));
-            out += &format!(":root {{ --brand: {}; --band: {}; --on-band: #FFFFFF; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), hex(band(c)), l.vars(), d.vars());
+            out += &format!(":root {{ --brand: {}; --band: {}; --on-band: #FFFFFF; --hall: {}; --now: {}; {} }}\n@media (prefers-color-scheme: dark) {{ :root {{ {} }} }}\n", hex(c), hex(band(c)), hex(hall(c)), hex(now(c)), l.vars(), d.vars());
         }
         out + &self.css
     }
@@ -82,6 +82,15 @@ fn light(c: Rgb) -> Shades { shades(c, DAY, BLACK) }
 fn dark(c: Rgb) -> Shades { shades(c, NIGHT, WHITE) }
 /// The band has white words on it wherever it is shown, so it is held against white and not against the page.
 fn band(c: Rgb) -> Rgb { shades(c, (WHITE, [76.0, 90.0, 110.0]), BLACK).back }
+/// What is on the hall and on what is now, in `tokens.css`: light words, quieter ones, and dark words.
+const ON_HALL: (Rgb, Rgb, Rgb) = ([238.0, 243.0, 249.0], [169.0, 184.0, 208.0], [19.0, 28.0, 43.0]);
+/// Where the picture is shown: the band's colour, dimmed.
+fn hall(c: Rgb) -> Rgb {
+    let dim = [10.0, 15.0, 24.0];
+    (55..=100).map(|n| mix(band(c), dim, f64::from(n) / 100.0)).find(|h| contrast(ON_HALL.1, mix(*h, ON_HALL.0, 0.14)) >= 4.6).unwrap_or(dim)
+}
+/// What is on now, in the hall: the colour made light, until dark words can be read on it.
+fn now(c: Rgb) -> Rgb { until_seen(mix(c, WHITE, 0.6), WHITE, &[ON_HALL.2, hall(c)]) }
 
 // ---- what is asked for ----
 
@@ -155,6 +164,10 @@ mod tests {
                 for (a, b, what) in [(s.back, page, "a link on the page"), (s.back, s.sky, "a link in a box"), (s.on_back, s.back, "a button's words"), (soft, s.sky, "quiet words in a box")] {
                     assert!(contrast(a, b) >= 4.5, "{}: {what}: {} on {} is {:.2}", hex(c), hex(a), hex(b), contrast(a, b));
                 }
+            }
+            let (hall, now, (words, quiet, dark)) = (hall(c), now(c), ON_HALL);
+            for (a, b, what) in [(words, hall, "words in the hall"), (quiet, hall, "quiet words in the hall"), (quiet, mix(hall, words, 0.14), "quiet words on what is pointed at in the hall"), (dark, now, "what is on now")] {
+                assert!(contrast(a, b) >= 4.5, "{}: {what}: {} on {} is {:.2}", hex(c), hex(a), hex(b), contrast(a, b));
             }
         }
         assert!((contrast(WHITE, BLACK) - 21.0).abs() < 0.01 && hex(light(rgb("#1B2F5B").unwrap()).back) == "#1B2F5B");
