@@ -6,8 +6,8 @@
 #   scripts/try.sh [FOLDER]        ~/svale-test without one
 set -eu
 cd "$(dirname "$0")/.."
-D=$(realpath -m "${1:-$HOME/svale-test}")
+FOLDER=$(realpath -m "${1:-$HOME/svale-test}")
 [ -d "$HOME/.cache/svale-dev" ] && . scripts/dev-env.sh
 [ "${SVALE_BIN:-}" ] || scripts/build.sh
 export SVALE_BIN=${SVALE_BIN:-$PWD/target/quick}
-exec python3 scripts/try.py "$D"
+exec python3 scripts/try.py "$FOLDER"
