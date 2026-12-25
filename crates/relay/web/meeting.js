@@ -77,6 +77,11 @@ function stand(what) {
   if (what) { $(".stand strong").textContent = t(`stand_${what}`); $(".stand p").textContent = t(`stand_${what}_more`); }
 }
 function stop() { if (hls) { hls.destroy(); hls = null; } else if (live && video.src) video.removeAttribute("src"); live = false; }
+// A player that mends itself after a fault stands still until it is asked to go on.  One that the watcher stopped is left alone.
+let held = false;
+video.addEventListener("pause", () => { if (live && !video.error) held = true; });
+video.addEventListener("play", () => { held = false; });
+video.addEventListener("canplay", () => { if (live && !held && video.paused) video.play().catch(() => {}); });
 async function play() {
   if (live) return; live = true; const src = `/live/${id}/index.m3u8`;
   await import("/web/hls.js").catch(() => {}); const Hls = globalThis.Hls;
@@ -86,12 +91,12 @@ async function play() {
     hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { stop(); setTimeout(step, 2000); } });
     hls.loadSource(src); hls.attachMedia(video);
   } else video.src = src;
-  video.play().catch(() => {});
+  if (!held) video.play().catch(() => {});
 }
-// A player that has stood still while the broadcast goes on is begun again.
+// A player that has given up, or has stood still while the broadcast goes on is begun again.
 let stood = { at: -1, since: 0 };
 function unstick() {
-  if (!live || video.paused || video.currentTime !== stood.at) { stood = { at: video.currentTime, since: Date.now() }; return; }
+  if (!live || (video.paused && !video.error) || video.currentTime !== stood.at) { stood = { at: video.currentTime, since: Date.now() }; return; }
   if (Date.now() - stood.since > 6000) { stop(); stood = { at: -1, since: Date.now() }; }
 }
 function drawLive() {

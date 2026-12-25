@@ -15,6 +15,13 @@ try {
   say("live"); await next(); await t.until("closed", () => document.querySelector(".stand strong").textContent === "Møtet er lukket" && document.querySelector("video").hidden); await audit(t, "closed");
   say("closed"); await next(); await playing(t, "the broadcast after the closed session");
   await t.js(() => { document.querySelector("video").playbackRate = 0; }); await sleep(1000); await playing(t, "a frozen player, begun again");
+  // The browser can't read the video for a moment: the player mends itself, and goes on without being asked.
+  await t.js(() => { const of = Object.getOwnPropertyDescriptor(MediaSource.prototype, "readyState"); Object.defineProperty(MediaSource.prototype, "readyState", { ...of, get() { window.source = this; return of.get.call(this); } }); document.querySelector("video").addEventListener("error", () => { window.broke = true; }); });
+  await t.until("a fault in the video", () => { if (!window.broke && window.source) window.source.endOfStream("decode"); return window.broke; }); await playing(t, "the player after a fault");
+  // Twice in a row, and the player gives up: it is begun again.
+  await t.js(() => { window.source = null; window.faults = 0; document.querySelector("video").addEventListener("error", () => { window.faults++; }); });
+  await t.until("two more faults", () => { try { window.source?.endOfStream("decode"); } catch { /* still taking in */ } return window.faults > 1; }); await playing(t, "the player after two more faults");
+  await t.js(() => document.querySelector("video").pause()); await sleep(3000); must(await t.js(() => document.querySelector("video").paused), "it went on although the watcher had stopped it"); await t.js(() => document.querySelector("video").play()); await playing(t, "gone on by the watcher");
   say("again"); await next(); await t.until("the recording, without loading the page again", () => document.querySelector("video").src.includes("/video/") && document.querySelector(".cases a"));
   await t.js(() => document.querySelector(".cases a").click()); await playing(t, "the recording"); must(await t.js(() => location.search === "?sak=1"), "the case is not in the address"); must(await t.js(() => document.querySelectorAll(".wire use").length === 1), "no bird"); await audit(t, "recorded");
   await t.js(() => document.querySelector("[data-l=en]").click()); must(await t.js(text, "#w") === "What was said", "not in English");

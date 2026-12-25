@@ -17,7 +17,10 @@ def whole(d):
         t = time.monotonic(); p.stdin.write(to + "\n"); p.stdin.flush()
     try:
         room("idle", "active"); room("live", "closed", 4); room("closed", "active"); room("again", "ended", 3); l = p.stdout.readline().strip(); assert l == "done", l + p.stdout.read()[-800:]
-    finally: p.stdin.close(); p.terminate()
+    finally:
+        p.stdin.close()
+        try: p.wait(20)  # It closes its browser first.
+        except subprocess.TimeoutExpired: p.terminate(); p.wait(20)
     return ", ".join(took)
 if __name__ == "__main__":
     ok, _, what = server.run(whole); print("ok    " if ok else "FAILED", "pages -", what[:1800]); sys.exit(not ok)

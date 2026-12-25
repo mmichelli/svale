@@ -5,9 +5,9 @@ export async function browser() {
   const dir = mkdtempSync(join(tmpdir(), "svale-chrome-")), p = spawn(process.env.CHROME ?? "chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const url = await new Promise((ok, no) => { let s = ""; p.stderr.on("data", d => { s += d; const m = s.match(/ws:\/\/\S+/); if (m) ok(m[0]); }); p.on("exit", () => no(new Error("no browser: " + s))); });
   const ws = new WebSocket(url); await new Promise(r => ws.onopen = r); let n = 0; const wait = new Map(), hear = new Map();
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const w = wait.get(m.id); wait.delete(m.id); m.error ? w[1](new Error(m.error.message)) : w[0](m.result); } else hear.get(m.sessionId)?.(m); };
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const w = wait.get(m.id); if (!w) return; wait.delete(m.id); m.error ? w[1](new Error(m.error.message)) : w[0](m.result); } else hear.get(m.sessionId)?.(m); };
   const send = (method, params = {}, sessionId) => new Promise((ok, no) => { wait.set(++n, [ok, no]); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
-  return {
+  const b = {
     async tab(to, { width = 1280, height = 900, dark = false } = {}) {
       const { targetId } = await send("Target.createTarget", { url: "about:blank", newWindow: true }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }); const s = (m, a) => send(m, a, sessionId), wrong = [];
       hear.set(sessionId, m => { if (m.method === "Runtime.exceptionThrown") wrong.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); if (m.method === "Log.entryAdded" && m.params.entry.level === "error") wrong.push(`${m.params.entry.text} ${m.params.entry.url ?? ""}`); });
@@ -23,6 +23,10 @@ export async function browser() {
       };
       await t.go(to); return t;
     },
-    async close() { ws.close(); p.kill(); await new Promise(r => p.exitCode !== null ? r() : p.on("exit", r)); for (let i = 0; i < 20; i++) { try { rmSync(dir, { recursive: true, force: true }); return; } catch { await sleep(100); } } },
+    async close() {
+      // The program that was started may only be what starts the browser: the browser itself is told to go.
+      const gone = new Promise(r => { ws.onclose = r; setTimeout(r, 5000); }); ws.send(JSON.stringify({ id: ++n, method: "Browser.close" })); await gone;
+      p.kill(); await new Promise(r => p.exitCode !== null || p.signalCode !== null ? r() : p.on("exit", r)); for (let i = 0; i < 20; i++) { try { rmSync(dir, { recursive: true, force: true }); return; } catch { await sleep(100); } } },
   };
+  process.once("SIGTERM", () => b.close().finally(() => process.exit(1))); return b;
 }
