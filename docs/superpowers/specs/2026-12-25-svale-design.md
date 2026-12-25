@@ -157,10 +157,13 @@ A meeting is in one of: **Idle**, **Active**, **Recess**, **ClosedSession**, **E
   on the chamber PC during a closed session (see the questions at the end). Going back to
   Active starts a new file segment and a new SRT connection. **(call)**
 
-Who may change the state: the clerk in the window, always. A request through the server's
-API may start a recess, end a recess, or end the meeting. A request to go on air from
-Idle or from ClosedSession is shown to the clerk and happens only when the clerk says yes
-in the room. **(call)** The agenda and the meeting can come from the API or be typed by
+Who may change the state: the clerk in the window, always. Anyone else (the server's API,
+an assistant) may take the room off air, into recess or to the end of the meeting, but may
+never put it on air, from any state: such a request is shown to the clerk and happens only
+when the clerk says yes. That includes ending a recess, when people in the room are talking
+freely. A computer that lost power while on air comes back in recess and waits for the
+clerk; a program that merely crashed carries on. The window says a state only when the
+media helper has confirmed it. (`spec/Meeting.tla`) **(call)** The agenda and the meeting can come from the API or be typed by
 the clerk.
 - **Ended**: the last file is closed and the server is told. The server's after-meeting
   work starts from this.
@@ -373,7 +376,8 @@ a separate, local-only file, and that is a part to design.
 11. Code and documents in English, as in Elg. No licence is set until the owner names one.
 12. In a closed session the SRT stream stops and the server shows the slate; nothing is
     recorded locally.
-13. The API may start and end a recess and end a meeting; going on air needs the clerk.
+13. The API may start a recess and end a meeting; going on air, also from a recess, needs
+    the clerk.
 14. One sound mix with a switched gain; one capture source per camera, cut by the seat map.
 15. The station runs in `svale-service` on every system, Linux included, reached over a
     same-user local socket.

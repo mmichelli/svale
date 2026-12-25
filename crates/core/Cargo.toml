@@ -1,0 +1,15 @@
+[package]
+name = "svale-core"
+description = "What Svale knows and decides, with no window, camera or network."
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+
+[dev-dependencies]
+tempfile = "3"
