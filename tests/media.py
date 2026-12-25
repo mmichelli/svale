@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Runs the media helper through whole meetings and looks at what came out.
 
-    source scripts/dev-env.sh; cargo build && tests/media.py [scenario ...]
+    source scripts/dev-env.sh; cargo build --profile quick && tests/media.py [scenario ...]
 
 The scenarios do not touch each other and run at the same time.
 """
 import base64, json, os, queue, re, signal, socket, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.environ.get("SVALE_MEDIA", f"{ROOT}/target/debug/svale-media")
+BIN = os.environ.get("SVALE_MEDIA", f"{ROOT}/target/quick/svale-media")
 
 class Media:
     def __init__(self, folder, **more):

@@ -12,3 +12,12 @@ unsafe_code = "forbid"
 [profile.release]
 lto = "thin"
 strip = true
+
+# Quick to build and quick to run: for the checks.
+[profile.quick]
+inherits = "release"
+lto = false
+strip = false
+incremental = true
+opt-level = 1
+codegen-units = 256

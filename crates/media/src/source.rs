@@ -163,5 +163,5 @@ pub fn still(file: Option<&Path>, svg: &str) -> Result<gst::Buffer> {
     pipe.set_state(gst::State::Playing)?;
     let got = sink.try_pull_sample(gst::ClockTime::from_seconds(10));
     let _ = pipe.set_state(gst::State::Null);
-    Ok(got.and_then(|s| s.buffer_owned()).with_context(|| format!("{} can't be shown as a picture", file.map_or("The slate".into(), |f| f.display().to_string())))?)
+    got.and_then(|s| s.buffer_owned()).with_context(|| format!("{} can't be shown as a picture", file.map_or("The slate".into(), |f| f.display().to_string())))
 }

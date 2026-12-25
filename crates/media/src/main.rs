@@ -171,9 +171,10 @@ fn keep_stream(server: Server, pipe: gst::Pipeline, gate: Shared, say: Say, stop
             drop(g);
             if wanted && !there && tried.is_none_or(|t| t.elapsed() > out::RETRY) {
                 tried = Some(Instant::now());
-                if let Ok(s) = Out::stream(&server, pipe.current_running_time().unwrap_or_default()) {
+                let from = pipe.current_running_time().unwrap_or_default();
+                if let Ok(s) = Out::stream(&server, from) {
                     let mut g = gate.lock().unwrap();
-                    if g.mode == Mode::Shut { drop(g); s.cut() } else { g.stream = Some(s); drop(g); grew = Instant::now(); acked = 0; key(&pipe) }
+                    if g.mode == Mode::Shut { drop(g); s.cut() } else { g.stream = Some(s); drop(g); grew = Instant::now(); acked = 0; key(&pipe, pipe.current_running_time().unwrap_or(from)) }
                 }
             }
             let now = acked > 0;
@@ -182,9 +183,10 @@ fn keep_stream(server: Server, pipe: gst::Pipeline, gate: Shared, say: Say, stop
     })
 }
 
-fn key(pipe: &gst::Pipeline) {
+/// The first picture from `at` on is to be one that playing can begin with.
+fn key(pipe: &gst::Pipeline, at: gst::ClockTime) {
     if let Some(p) = pipe.by_name("parse").and_then(|e| e.static_pad("sink")) {
-        let _ = p.push_event(gst::event::CustomUpstream::builder(gst::Structure::builder("GstForceKeyUnit").field("all-headers", true).build()).build());
+        let _ = p.push_event(gst::event::CustomUpstream::builder(gst::Structure::builder("GstForceKeyUnit").field("running-time", at).field("all-headers", true).field("count", 0u32).build()).build());
     }
 }
 
@@ -205,7 +207,7 @@ fn change(mode: Mode, gate: &Shared, main: &Main, setup: &Setup, mixer: &Source,
         let path = out::free(&setup.recordings, &setup.meeting);
         let made = Out::file(&path, now);
         match made { Ok(f) => g.file = Some((f, path, false)), Err(e) => { drop(g); say.send(Event::Trouble { what: format!("The meeting is not being recorded: {e:#}") })?; } }
-        key(&main.pipe);
+        key(&main.pipe, now);
     }
     Ok(())
 }
