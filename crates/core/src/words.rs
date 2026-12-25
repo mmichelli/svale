@@ -69,6 +69,7 @@ mod tests {
                 if s.starts_with(|c: char| c.is_ascii_uppercase() || c == '{') && s.ends_with(['.', '"']) && s.contains(' ') && s.len() > 12 && !NB.contains_key(&s) { missing.push(format!("{f}: {s}")) }
             }
         }
+        for a in crate::keys::ACTIONS { if !NB.contains_key(a.title) { missing.push(format!("keys.rs: {}", a.title)) } }
         for e in std::fs::read_dir(root.join("gtk/src")).unwrap().flatten() {
             let text = std::fs::read_to_string(e.path()).unwrap();
             for call in [" t(\"", "(t(\"", "&t(\"", "fill(\"", "!t(\""] {

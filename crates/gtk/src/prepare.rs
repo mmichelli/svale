@@ -1,13 +1,13 @@
 //! Between meetings: name the next one, paste its agenda, and see whether
 //! everything is ready.
-use crate::{column, empty, label, row, Ui};
+use crate::{column, commands, empty, label, row, Ui};
 use adw::prelude::*;
 use gtk::glib;
 use serde_json::{json, Value};
 use std::{cell::Cell, rc::Rc};
 use svale_core::words::{fill, t};
 
-pub struct Page { pub root: gtk::ScrolledWindow, ui: Rc<Ui>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, go: gtk::Button, practise: gtk::Button, setup: gtk::Button }
+pub struct Page { pub root: gtk::Box, ui: Rc<Ui>, before: gtk::Label, checks: gtk::Box, verdict: gtk::Label, asked: Cell<bool>, title: gtk::Entry, known: Cell<bool>, go: commands::Button, setup: commands::Button }
 
 pub fn items(view: &gtk::TextView) -> Vec<String> {
     let b = view.buffer();
@@ -22,7 +22,6 @@ impl Page {
     pub fn new(ui: &Rc<Ui>) -> Rc<Page> {
         let title = gtk::Entry::builder().text(t("Council")).css_classes(["title-entry"]).activates_default(true).build();
         let (scroll, agenda) = editor(260);
-        let go = gtk::Button::builder().label(t("Get ready")).css_classes(["go", "start"]).build();
         let before = label("");
         let form = column(8);
         let named = label(&t("Name")); named.set_mnemonic_widget(Some(&title));
@@ -32,38 +31,43 @@ impl Page {
         words.update_property(&[gtk::accessible::Property::Label(&t("Words in this meeting"))]);
         let more = gtk::Expander::builder().label(t("Words in this meeting")).child(&word_box).margin_top(6).build();
         let heading = label(&t("Next meeting")); heading.add_css_class("title-1");
-        let practise = gtk::Button::builder().label(t("Practise")).tooltip_text(t("Everything works as in a meeting, but nobody outside sees it and nothing is kept.")).halign(gtk::Align::Start).build();
         let calm = label(&t("Nothing is sent until you start the broadcast.")); calm.add_css_class("dim-label");
-        go.set_margin_top(10);
-        for w in [heading.upcast_ref::<gtk::Widget>(), named.upcast_ref(), title.upcast_ref(), listed.upcast_ref(), scroll.upcast_ref(), more.upcast_ref(), go.upcast_ref(), calm.upcast_ref(), practise.upcast_ref(), before.upcast_ref()] { form.append(w) }
+        for w in [heading.upcast_ref::<gtk::Widget>(), named.upcast_ref(), title.upcast_ref(), listed.upcast_ref(), scroll.upcast_ref(), more.upcast_ref(), calm.upcast_ref(), before.upcast_ref()] { form.append(w) }
         form.set_hexpand(true);
 
         let (checks, verdict) = (column(10), label(""));
         verdict.add_css_class("title-3");
-        let again = gtk::Button::builder().label(t("Check again")).halign(gtk::Align::Start).build();
-        let setup = gtk::Button::builder().label(t("Room and server")).halign(gtk::Align::Start).action_name("win.setup").action_target(&"room".to_variant()).build();
+        let again = commands::button(ui, "check", &t("Check again"), &["pill"]).button;
+        again.set_halign(gtk::Align::Start);
         let side = column(12);
-        for w in [verdict.upcast_ref::<gtk::Widget>(), checks.upcast_ref(), again.upcast_ref(), setup.upcast_ref()] { side.append(w) }
+        for w in [verdict.upcast_ref::<gtk::Widget>(), checks.upcast_ref(), again.upcast_ref()] { side.append(w) }
         side.set_size_request(380, -1);
         let both = row(40);
         both.append(&form); both.append(&side);
         let clamp = adw::Clamp::builder().maximum_size(1100).child(&both).margin_top(28).margin_bottom(28).margin_start(24).margin_end(24).build();
-        let root = gtk::ScrolledWindow::builder().child(&clamp).hscrollbar_policy(gtk::PolicyType::Never).build();
+        let page = gtk::ScrolledWindow::builder().child(&clamp).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        let bar = gtk::Box::builder().spacing(4).halign(gtk::Align::Center).css_classes(["bar"]).build();
+        let setup = commands::button(ui, "setup", &t("Room and server"), &["flat"]);
+        let practise = commands::button(ui, "practise", &t("Practise"), &["flat"]).button;
+        practise.set_tooltip_text(Some(&t("Everything works as in a meeting, but nobody outside sees it and nothing is kept.")));
+        let all = commands::button(ui, "palette", &t("Show all commands"), &["flat"]);
+        let go = commands::button(ui, "new", &t("Get ready"), &["suggested-action"]);
+        for b in [&all.button, &setup.button, &practise, &go.button] { bar.append(b) }
+        let root = column(0); root.append(&page); root.append(&bar);
 
-        let me = Rc::new(Page { root, ui: ui.clone(), before, checks, verdict, asked: Cell::new(false), title: title.clone(), go: go.clone(), practise: practise.clone(), setup });
-        let (my, u, name) = (me.clone(), ui.clone(), title);
-        go.connect_clicked(move |b| {
-            b.set_sensitive(false);
-            let (b, u, a, w, my) = (b.clone(), u.clone(), agenda.clone(), words.clone(), my.clone());
+        let me = Rc::new(Page { root, ui: ui.clone(), before, checks, verdict, asked: Cell::new(false), title: title.clone(), known: Cell::new(false), go, setup });
+        let (my, name) = (me.clone(), title);
+        commands::on(ui, "new", move |u| {
+            // Once, however many times it is pressed.
+            commands::enable(u, "new", false);
+            let (u, a, w, my) = (u.clone(), agenda.clone(), words.clone(), my.clone());
             u.clone().station.ask(json!({"cmd": "new", "title": name.text().as_str(), "agenda": items(&agenda), "words": items(&words)}), move |r| {
-                b.set_sensitive(true);
-                match r { Ok(_) => { a.buffer().set_text(""); w.buffer().set_text(""); my.asked.set(false) } Err(e) => u.say(&e) }
+                match r { Ok(_) => { a.buffer().set_text(""); w.buffer().set_text(""); my.asked.set(false) } Err(e) => { commands::offer(&u, &u.now.borrow()); u.say(&e) } }
             });
         });
-        let u = ui.clone();
-        practise.connect_clicked(move |_| u.ask(json!({"cmd": "new", "title": t("Practice"), "practice": true, "agenda": [t("The first item"), t("The second item"), t("The third item")]})));
+        commands::on(ui, "practise", |u| u.ask(json!({"cmd": "new", "title": t("Practice"), "practice": true, "agenda": [t("The first item"), t("The second item"), t("The third item")]})));
         let my = me.clone();
-        again.connect_clicked(move |_| my.check());
+        commands::on(ui, "check", move |_| my.check());
         me
     }
 
@@ -71,10 +75,9 @@ impl Page {
         if !self.asked.replace(true) { self.check(); self.title.grab_focus(); }
         let known = s["municipality"].is_string();
         // The first time there is one thing to do.
-        if known && !self.go.is_sensitive() { self.check() }
-        self.go.set_sensitive(known); self.practise.set_sensitive(known);
-        self.setup.set_label(&t(if known { "Room and server" } else { "Set up the room" }));
-        if known { self.setup.remove_css_class("suggested-action") } else { self.setup.add_css_class("suggested-action") }
+        if known && !self.known.replace(known) { self.check() }
+        self.setup.call(&t(if known { "Room and server" } else { "Set up the room" }));
+        self.setup.mark("suggested-action", !known); self.setup.mark("flat", known); self.go.mark("suggested-action", known);
         let left = s["to_send"].as_u64().unwrap_or(0);
         self.before.set_label(&if !s["meeting"].is_object() || !s["server"]["url"].is_string() { String::new() } else if left > 0 { fill("{} recordings are on their way to the server.", &[&left]) } else { t("The last meeting is safe on the server.") });
     }

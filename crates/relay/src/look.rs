@@ -1,6 +1,7 @@
 //! How a municipality's pages look: its own colour, logo, texts, languages
 //! and links.  One colour is enough.  The others are worked out from it, so
 //! that everything can be read whatever colour is chosen.
+use svale_core::colour::{contrast, hex, mix, rgb, until_seen, Rgb, BLACK, WHITE};
 use crate::{chamber::{may, Refuse, READ}, db::{hash, Place}, public::gone, Shared};
 use axum::{body::Bytes, extract::{Path, State}, http::{header, HeaderMap, StatusCode}, response::{IntoResponse, Response}, Json};
 use base64::Engine;
@@ -64,27 +65,9 @@ impl Look {
 
 // ---- colours ----
 
-type Rgb = [f64; 3];
-const WHITE: Rgb = [255.0; 3];
-const BLACK: Rgb = [0.0; 3];
 /// The page and the quieter text in `app.css`, by day and by night.
 const DAY: (Rgb, Rgb) = (WHITE, [76.0, 90.0, 110.0]);
 const NIGHT: (Rgb, Rgb) = ([17.0, 24.0, 39.0], [174.0, 187.0, 203.0]);
-
-fn rgb(s: &str) -> Option<Rgb> {
-    let n = u32::from_str_radix(s.strip_prefix('#').filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))?, 16).ok()?;
-    Some([16, 8, 0].map(|b| f64::from(n >> b & 255)))
-}
-fn hex(c: Rgb) -> String { format!("#{:02X}{:02X}{:02X}", c[0].round() as u8, c[1].round() as u8, c[2].round() as u8) }
-fn mix(a: Rgb, b: Rgb, much: f64) -> Rgb { [0, 1, 2].map(|i| (a[i] + (b[i] - a[i]) * much).round()) }
-/// How well one is seen on the other, as WCAG counts it.
-fn contrast(a: Rgb, b: Rgb) -> f64 {
-    let l = |c: Rgb| { let [r, g, b] = c.map(|v| { let v = v / 255.0; if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } }); 0.2126 * r + 0.7152 * g + 0.0722 * b };
-    let (a, b) = (l(a), l(b));
-    (a.max(b) + 0.05) / (a.min(b) + 0.05)
-}
-/// As near to `c` as it can be and still be seen well on every one of `on`.
-fn until_seen(c: Rgb, towards: Rgb, on: &[Rgb]) -> Rgb { (0..=50).map(|n| mix(c, towards, f64::from(n) / 50.0)).find(|c| on.iter().all(|o| contrast(*c, *o) >= 4.6)).unwrap_or(towards) }
 
 struct Shades { back: Rgb, on_back: Rgb, sky: Rgb }
 impl Shades { fn vars(&self) -> String { format!("--back: {0}; --link: {0}; --on-back: {1}; --sky: {2};", hex(self.back), hex(self.on_back), hex(self.sky)) } }

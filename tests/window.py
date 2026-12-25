@@ -18,9 +18,17 @@ class Screen:
         self.p = subprocess.Popen(["sway", "-c", conf], env=self.env, stdout=subprocess.DEVNULL, stderr=open(f"{d}/sway.err", "w")); end = time.monotonic() + 10
         while not (found := [f for f in os.listdir(self.run) if f.startswith("wayland-") and not f.endswith(".lock")]): assert time.monotonic() < end, "no screen"; time.sleep(.05)
         self.env["WAYLAND_DISPLAY"] = found[0]
+        # A keyboard that stays: without one, a window misses the first keys of each that comes.
+        self.keyboard = subprocess.Popen(["wtype", "-s", "3600000"], env=self.env)
     def shot(self, file): subprocess.run(["grim", file], env=self.env, check=True)
-    def close(self): self.p.terminate(); self.p.wait()
+    def close(self): self.keyboard.kill(); self.keyboard.wait(); self.p.terminate(); self.p.wait()
 def window(d, screen, *more): return subprocess.Popen(["dbus-run-session", "--", f"{BIN}/svale", "--data", d, *more], env=screen.env, stderr=open(f"{d}/window.err", "a"), start_new_session=True)
+def press(screen, *keys):
+    """Keys as somebody presses them: `ctrl+shift+p`, or text to type after `=`."""
+    for k in keys:
+        *held, name = k.split("+") if not k.startswith("=") else [k[1:]]
+        how = [name] if k.startswith("=") else [x for h in held for x in ("-M", h)] + ["-k", name] + [x for h in held for x in ("-m", h)]
+        subprocess.run(["wtype", "-s", "150", *how, "-s", "50"], env=screen.env, check=True); time.sleep(.5)
 def shut(w): os.killpg(w.pid, signal.SIGTERM); w.wait()
 def meeting(out, d, s, screen):
     """The window through a meeting and a practice."""
@@ -28,6 +36,18 @@ def meeting(out, d, s, screen):
     c.ask("new", title="Kommunestyret", agenda=AGENDA); c.at("idle"); c.until("a picture", lambda x: x["cameras"].get("a")); time.sleep(2); screen.shot(f"{out}/w2.png")
     c.go("active"); c.ask("item", to=2); c.ask("speaker", mic="1"); time.sleep(6); screen.shot(f"{out}/w3.png"); time.sleep(4); screen.shot(f"{out}/w3b.png"); c.go("recess"); time.sleep(1); screen.shot(f"{out}/w4.png")
     c.ask("go", to="ended"); c.at("ended"); c.ask("new", title="Øvelse", practice=True, agenda=["Den første saken"]); c.at("idle"); c.go("active"); time.sleep(2); screen.shot(f"{out}/w5.png"); return [w]
+def keys(out, d, s, screen):
+    """Everything by the keyboard: the shortcuts, the list that is searched, and keys of the clerk's own."""
+    c = s.c; w = window(d, screen); time.sleep(4)
+    press(screen, "ctrl+shift+p"); screen.shot(f"{out}/k1.png"); press(screen, "Escape"); time.sleep(.5); press(screen, "ctrl+Return"); time.sleep(1); screen.shot(f"{out}/k1b.png"); c.at("idle"); c.ask("agenda", agenda=AGENDA); time.sleep(1)
+    on = lambda what, item: c.until(what, lambda x: x["meeting"]["item"] == item)
+    press(screen, "ctrl+1"); c.at("active"); press(screen, "Next"); on("the first item", 1); press(screen, "Next"); on("the second", 2); press(screen, "Prior"); on("the first again", 1)
+    press(screen, "ctrl+g"); screen.shot(f"{out}/k2.png"); press(screen, "Return"); on("the one after", 2); press(screen, "ctrl+shift+p", "=skolevei"); screen.shot(f"{out}/k3.png"); press(screen, "Return"); on("the one typed", 3)
+    press(screen, "ctrl+t", "=anne"); screen.shot(f"{out}/k4.png"); press(screen, "Return"); c.until("the speaker", lambda x: x["speaking"] == "3")
+    # While something is written, Page Down moves in the text and not the meeting.
+    press(screen, "ctrl+e", "Next", "ctrl+2"); time.sleep(1); screen.shot(f"{out}/k5.png"); c.at("active"); on("the same item", 3); press(screen, "Escape")
+    open(f"{d}/keymap.json", "w").write('[ {"key": "f9", "command": "recess"}, {"key": "pagedown", "command": "-next"}, ] // mine'); time.sleep(3)
+    press(screen, "Next", "F9"); c.at("recess"); on("the same item", 3); press(screen, "ctrl+plus", "ctrl+plus"); time.sleep(1); screen.shot(f"{out}/k6.png"); press(screen, "ctrl+shift+p", "=avslutt"); press(screen, "Return"); time.sleep(1); screen.shot(f"{out}/k7.png"); c.at("recess"); return [w]
 def setup(out, d, s, screen):
     """Every page of the setup."""
     all = []
@@ -48,7 +68,7 @@ def run(out, f, profile):
         screen.close(); s.p.terminate(); s.p.wait()
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True); bad = 0
-    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE)):
+    for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE)):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             try: run(sys.argv[1], f, p)
             except Exception as e: bad = 1; print("FAILED", f.__name__, "-", repr(e)[:900])

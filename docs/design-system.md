@@ -1,0 +1,85 @@
+# Svale's design system
+
+The clerk looks up from the room for a second at a time. Everything here
+follows from that: how the room stands is said in colour and in large words,
+what can be done stands in one place that never moves, and nothing is shown
+that cannot be done now.
+
+The way it works (one list of actions, a bar with its keys, a file for your own)
+is shared with the sister apps Elg and Ekorn. The colours are the swallow's.
+
+## Colour
+
+| Used for | Light | Dark |
+|---|---|---|
+| ground | `#E1EBF4` | `#111827` |
+| page: lists, fields | `#FFFFFF` | `#1C2739` |
+| raised: the bar, menus | `#FFFFFF` | `#28354A` |
+| ink | `#131C2B` | `#EEF3F9` |
+| accent: the one likely button, links, where the keyboard is | `#1F4DA1` | `#A9C1F0` |
+
+White never lies on nearly white: a page stands out from its ground, and a
+field has an edge. A test holds every pair to a contrast of 4.5.
+
+**How the room stands** has colours of its own, the same in light, dark and
+every theme, and they are used for nothing else:
+
+| | |
+|---|---|
+| on air | `#A8321A` |
+| recess, and recording only | `#F2C14E` |
+| closed session | `#1B2F5B` |
+| not started | `#98C4EA` |
+| practice | violet stripes |
+
+*Use the computer's colours, or Svale's own* follows the desktop instead, and on
+Omarchy its current theme.
+
+## Type
+
+One scale, each size 1.2 times the last: 14.17 (keys, times), 17 (what is read),
+20.4 (a heading over a part), 29.4 (a page's title), 35.3 (how the room stands).
+700 heads, 500 can be pressed, 400 reads. Ctrl and + or − makes everything
+larger or smaller, and the computer's own text size is followed.
+
+## The bar
+
+- It stands along the bottom of every page, and everything done often is on it.
+- **One button is filled**: the likely next thing. Before the meeting that is
+  *Get ready*, then *Start the broadcast*, and on air it is the next item.
+- Each button has its key beside it. In a narrow window the keys go and the names stay.
+- What cannot be undone (*End the meeting*) is not on the bar, and asks first.
+- A button that can do nothing now is dimmed, not gone: the others keep their places.
+
+## Actions
+
+Everything the window can do has a name in one list, `crates/core/src/keys.rs`.
+The buttons, the menu, the keys and the searchable list all come from it, and
+so does what is offered now (`can`), so that every window agrees. To add one:
+a line in `ACTIONS`, its Norwegian name in `nb.json`, and `commands::on`.
+
+| Keys | |
+|---|---|
+| Ctrl+Shift+P | Show all commands. Typing also finds agenda items and people |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Start or go on, recess, close the meeting |
+| Page Down, Page Up | Next item, one back. A presenter's clicker sends these |
+| Ctrl+G, Ctrl+T | Go to an item, choose who is speaking |
+| Ctrl+E | Change the agenda |
+| Ctrl+Enter, F5 | Get ready, check that everything is ready |
+| Ctrl+, | Room and server |
+
+While a dialog is open the keys belong to it: Page Down in the agenda's text
+does not move the meeting.
+
+**Your own keys** are in `keymap.json` in Svale's data folder, written as in VS
+Code. *Change the shortcuts* opens it, and a saved change works at once:
+
+    [
+      { "key": "f9", "command": "recess" },
+      { "key": "ctrl+k ctrl+t", "command": "speaker" },
+      { "key": "pagedown", "command": "-next" }
+    ]
+
+Later lines win. A `-` before a command lets go of that key. A key is one key,
+or two after each other. A letter alone is for typing. If a line is wrong,
+Svale says which, and the rest still works.
