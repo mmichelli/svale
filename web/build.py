@@ -395,7 +395,7 @@ def watch(lang):
     (t("Straight to the item", "Rett til saken"), t("Each agenda item is a link to where it began in the recording.", "Hver sak er en lenke til der den begynte i opptaket.")),
     (t("Everything that was said", "Alt som ble sagt"), t("Under the video, with names and times. Press a line and the recording plays from there.", "Under videoen, med navn og tider. Trykk på en linje, og opptaket spiller derfra.")),
     (t("A link to the moment", "En lenke til øyeblikket"), t("Copy a link that opens the meeting at the second you are at.", "Kopier en lenke som åpner møtet på sekundet du er på.")),
-    (t("Take the text with you", "Ta med deg teksten"), t("Download what was said as a text file.", "Last ned det som ble sagt, som en tekstfil.")),
+    (t("Take it with you", "Ta det med deg"), t("Download what was said as a text file, and the whole recording as one MP4 file.", "Last ned det som ble sagt, som en tekstfil, og hele opptaket som én MP4-fil.")),
 ]))}
 {split(t("Search", "Søk"), f'<div class="prose"><p>{t("One search field covers every meeting the municipality has published. Each hit is a line somebody said, with who, in which meeting and when, and it opens the recording there.", "Ett søkefelt dekker alle møtene kommunen har lagt ut. Hvert treff er en linje noen sa, med hvem, i hvilket møte og når, og det åpner opptaket der.")}</p></div>' + shot(lang, "search"))}
 {split(t("What is coming", "Det som kommer"), facts([

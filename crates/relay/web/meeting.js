@@ -23,6 +23,8 @@ function drawRecorded() {
   const note = $(".note"); note.textContent = m.captions_checked ? t("checked") : t("machine");
   $(".cases").replaceChildren(...m.agenda.map(c => { const at = c.at_ms; return el("li", { "data-n": c.n }, at == null ? el("span", {}, el("i", {}, t("not_timed")), el("b", {}, c.title)) : el("a", { href: `?sak=${c.n}`, onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); history.replaceState(null, "", `?sak=${c.n}`); go(at); } }, el("time", {}, clock(at)), el("b", {}, c.title))); }));
   $("#text").href = m.captions;
+  // The whole recording as one ordinary file, named after the meeting and its day.
+  Object.assign($("#film"), { href: m.video, download: `${m.title} ${new Date(m.began).toLocaleDateString("sv-SE")}.mp4` });
 }
 function go(ms) { video.currentTime = ms / 1000 + .01; video.play().catch(() => {}); }
 /** In an agenda longer than its room the present item is brought into the middle, once for each change. */
