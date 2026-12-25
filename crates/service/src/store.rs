@@ -2,10 +2,8 @@
 //! and put in its place, so that a power cut leaves the one or the other.
 use serde::{Deserialize, Serialize};
 use std::{fs, io::{BufRead, Write}, path::{Path, PathBuf}};
+pub use svale_core::link::Item;
 use svale_core::{captions::Segment, meeting::Kept};
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Item { pub title: String, #[serde(default)] pub at_ms: Option<u64> }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Recording { pub file: String, pub at_ms: u64, pub closed: bool, #[serde(default)] pub sent: bool, #[serde(default)] pub cleared: bool }

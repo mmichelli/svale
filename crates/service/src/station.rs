@@ -436,6 +436,8 @@ impl Station {
         say("profile", self.profile.is_some() && self.problems.is_empty(), if self.problems.is_empty() { format!("Write {}.", self.profile_dir.join(profile::FILE).display()) } else { self.problems.iter().map(|p| format!("{}: {}", p.at, p.fix)).collect::<Vec<_>>().join("\n") });
         say("cameras", self.profile.as_ref().is_some_and(|p| !p.cameras.is_empty()), "Add a [[camera]] with an id and a source to the profile.".into());
         for n in ["svale-media", "svale-engine"] { say(n, beside(n).is_file(), format!("{} is missing. Install Svale again.", beside(n).display())) }
+        let lacks = std::process::Command::new(beside("svale-media")).arg("--check").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        say("picture and sound", lacks.is_empty(), format!("Install what is missing: {lacks}"));
         let models = self.store.dir.join("models");
         say("speech model", self.engine_cmd.is_some() || models.join("silero_vad.onnx").is_file(), format!("Fetch the Norwegian speech model into {}.", models.display()));
         let left = fs4::available_space(&self.store.dir).unwrap_or(0);

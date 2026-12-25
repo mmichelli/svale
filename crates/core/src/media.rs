@@ -72,3 +72,17 @@ pub enum Event {
 
 pub fn encode(bytes: &[u8]) -> String { use base64::Engine; base64::engine::general_purpose::STANDARD.encode(bytes) }
 pub fn decode(text: &str) -> Option<Vec<u8>> { use base64::Engine; base64::engine::general_purpose::STANDARD.decode(text).ok() }
+
+/// What the server's packager says: a line of JSON, and after it as many
+/// bytes as the line tells.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "ev", rename_all = "snake_case")]
+pub enum Packed {
+    Listening,
+    /// The beginning that all the parts after it need.
+    Header { bytes: usize },
+    /// Half a second or so.  `first` begins a segment, at a keyframe.
+    Part { at_ms: u64, ms: u64, first: bool, bytes: usize },
+    /// The chamber stopped sending; the next one begins anew.
+    Ended { why: String },
+}

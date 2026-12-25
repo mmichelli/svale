@@ -213,11 +213,26 @@ fn change(mode: Mode, gate: &Shared, main: &Main, setup: &Setup, mixer: &Source,
     Ok(())
 }
 
+/// What this computer's GStreamer lacks, by the package each part comes in.
+fn missing() -> Vec<String> {
+    let needs: [(&str, &[&str]); 5] = [
+        ("base plugins", &["appsrc", "videoconvert", "videoscale", "videorate", "audioconvert", "audioresample", "volume", "decodebin"]),
+        ("good plugins", &["level", "mp4mux", "jpegenc", "audiocheblimit", "audiodynamic", "gdkpixbufoverlay", "aacparse"]),
+        ("bad plugins", &["srtsink", "rsvgoverlay", "rsvgdec", "webrtcdsp", "mpegtsmux", "h264parse"]),
+        ("libav plugin", &["avenc_aac"]), ("core", &["queue", "tee", "filesink"])];
+    needs.iter().filter_map(|(package, parts)| {
+        let gone: Vec<&str> = parts.iter().copied().filter(|p| gst::ElementFactory::find(p).is_none()).collect();
+        (!gone.is_empty()).then(|| format!("{} (in GStreamer's {package})", gone.join(", ")))
+    }).collect()
+}
+
 fn work(say: Say) -> Result<()> {
     let mut lines = std::io::stdin().lock().lines();
     let Some(first) = lines.next() else { return Ok(()) };
     let Do::Open(setup) = serde_json::from_str(&first?)? else { bail!("The first line has to be \"open\"") };
     gst::init()?;
+    let missing = missing();
+    if !missing.is_empty() { bail!("GStreamer is missing parts Svale needs: {}", missing.join("; ")) }
     std::fs::create_dir_all(&setup.recordings).with_context(|| format!("{} can't be made", setup.recordings.display()))?;
 
     let still = |file: Option<&std::path::PathBuf>, words: &str| source::still(file.map(|f| f.as_path()), &slate(words)).or_else(|e| {
@@ -304,6 +319,12 @@ fn watch(main: &Main, gate: &Shared, say: &Say, stop: &Arc<AtomicBool>) -> threa
 }
 
 fn main() {
+    // `--check` says what is missing, a line each, and nothing when all is there.
+    if std::env::args().any(|a| a == "--check") {
+        let all = gst::init().map_or_else(|e| vec![e.to_string()], |_| { let mut m = missing(); m.extend(encoder(3000).err().map(|e| e.to_string())); m });
+        for m in &all { println!("{m}") }
+        std::process::exit(i32::from(!all.is_empty()));
+    }
     let (say, said) = mpsc::sync_channel::<Event>(256);
     let writer = thread::spawn(move || {
         let mut out = std::io::stdout().lock();

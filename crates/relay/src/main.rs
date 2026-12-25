@@ -1,0 +1,79 @@
+//! The server: chambers connect out to it, the public watches from it.
+//!
+//!   svale-relay serve [--data DIR] [--listen 127.0.0.1:8080] [--media-ports 9001-9050]
+//!   svale-relay add SLUG NAME      a new municipality; prints its two keys, once
+//!   svale-relay check [--data DIR]
+//!
+//! It speaks plain HTTP; a web server in front of it adds the certificate.
+mod chamber;
+mod db;
+mod live;
+mod public;
+
+use axum::{extract::DefaultBodyLimit, routing::{get, post, put}, Router};
+use std::{collections::{BTreeSet, HashMap}, path::PathBuf, sync::{Arc, Mutex}};
+
+pub struct OnLine { pub tx: tokio::sync::mpsc::Sender<svale_core::link::FromServer>, pub no: u64 }
+pub struct Sending { pub live: Arc<live::Live>, pub port: u16, pub passphrase: String }
+pub struct App {
+    pub db: db::Db, pub data: PathBuf, pub packager: PathBuf,
+    /// The chambers that are connected, by municipality.
+    pub chambers: Mutex<HashMap<i64, OnLine>>,
+    /// The meetings being sent.
+    pub live: Mutex<HashMap<String, Sending>>,
+    pub saying: Mutex<HashMap<String, svale_core::captions::Segment>>,
+    pub ports: Mutex<BTreeSet<u16>>,
+    /// Questions sent down to a chamber and not yet answered.
+    pub asked: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<svale_core::link::FromChamber>>>,
+    pub viewers: Mutex<HashMap<String, public::Watching>>,
+}
+pub type Shared = Arc<App>;
+
+pub fn router(app: Shared) -> Router {
+    Router::new()
+        .route("/healthz", get(public::health))
+        .route("/v1/agent/connect", get(chamber::connect))
+        .route("/v1/agent/files/{meeting}/{file}", put(chamber::upload).get(chamber::have))
+        .route("/v1/meetings/{id}/state", post(chamber::state))
+        .route("/v1/meetings/{id}/agenda", post(chamber::agenda))
+        .route("/v1/meetings/{id}/camera/preset", post(chamber::preset))
+        .route("/live/{id}/index.m3u8", get(public::playlist))
+        .route("/live/{id}/{run}/{file}", get(public::piece))
+        .route("/live/{id}/now.json", get(public::now))
+        .layer(DefaultBodyLimit::max(chamber::CHUNK + 1024))
+        .with_state(app)
+}
+
+#[tokio::main]
+async fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let arg = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
+    if let Err(e) = run(&args, arg).await { eprintln!("svale-relay: {e}"); std::process::exit(1) }
+}
+
+async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<(), Box<dyn std::error::Error>> {
+    let data = PathBuf::from(arg("--data").or_else(|| std::env::var("SVALE_DATA").ok()).unwrap_or_else(|| "data".into()));
+    std::fs::create_dir_all(data.join("meetings"))?;
+    let db = db::Db::open(&data.join("svale.db"))?;
+    match args.get(1).map(String::as_str) {
+        Some("add") => {
+            let (Some(slug), Some(name)) = (args.get(2), args.get(3)) else { return Err("Usage: svale-relay add SLUG NAME".into()) };
+            if slug.is_empty() || !slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) { return Err("SLUG is the name in the address: small letters a-z and digits only.".into()) }
+            let (chamber, admin) = db.add_place(slug, name)?;
+            println!("{name} is added. These keys are shown only now:\n  chamber key  {chamber}\n  admin key    {admin}");
+            Ok(())
+        }
+        Some("serve") => {
+            let ports = arg("--media-ports").unwrap_or_else(|| "9001-9050".into());
+            let (a, b) = ports.split_once('-').and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?))).ok_or("--media-ports is two numbers, such as 9001-9050")?;
+            let packager = std::env::current_exe()?.with_file_name(format!("svale-packager{}", std::env::consts::EXE_SUFFIX));
+            let app: Shared = Arc::new(App { db, data, packager, chambers: Mutex::default(), live: Mutex::default(), saying: Mutex::default(), ports: Mutex::new((a..=b).collect()), asked: Mutex::default(), viewers: Mutex::default() });
+            let on = arg("--listen").unwrap_or_else(|| "127.0.0.1:8080".into());
+            let listener = tokio::net::TcpListener::bind(&on).await.map_err(|e| format!("{on} can't be listened on: {e}"))?;
+            println!("Svale is ready on http://{}", listener.local_addr()?);
+            axum::serve(listener, router(app)).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
+            Ok(())
+        }
+        _ => Err("Usage: svale-relay serve | add SLUG NAME".into()),
+    }
+}

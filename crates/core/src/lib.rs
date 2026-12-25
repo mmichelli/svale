@@ -4,6 +4,7 @@
 pub mod captions;
 pub mod director;
 pub mod engine;
+pub mod link;
 pub mod media;
 pub mod meeting;
 pub mod profile;
