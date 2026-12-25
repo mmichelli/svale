@@ -313,8 +313,7 @@ the network. `svale-service` therefore comes with the Linux window, in step 5. *
   were said. Live, the cues are made from the engine's words-so-far (`saying`) so they are
   there before the viewer reaches them, and are replaced by the finished segment; the
   archive's captions are made from finished segments only. **(call)**
-- **One server, many municipalities**, each with its chambers, keys and webhooks, as the
-  a service has customers. **(call)**
+- **One server, many municipalities**, each with its chambers, keys and webhooks. **(call)**
 - **The chamber's files are the truth.** After the meeting, and whenever the network was
   away, the chamber uploads its local file segments and transcript (the upload queue in
   the Server view; an upload goes on where it stopped). The master file is made from those,
