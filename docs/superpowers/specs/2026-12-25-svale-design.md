@@ -58,6 +58,22 @@ named under "Where this departs from the specification".
      claimed.
    - **Secure**: each part is reviewed for it before it is called done.
 
+### Also wanted
+
+- **Correcting captions is a main job.** A recording left online needs captions within 14
+  days with the speaker marked, and the regulator says automatic ones are not good enough
+  alone. The server gets a page to correct and approve them, which shows the days left.
+- **Is it on air?** An on-air sign for a second screen, large and readable across the room,
+  and a question to the clerk when a meeting on air has been silent for ten minutes. If
+  nobody answers in five more, the room goes to recess.
+- **One case, not five hours**: each agenda item has its own link; the archive is searched
+  by words, speaker and item.
+- **How long recordings are kept** is a setting per council body, with no default chosen
+  for the municipality. A passage can be taken out of video, captions and search at once.
+  Everything can be exported.
+- **Votes**: drafts from a language model always need a person's yes before they are
+  published, whatever `require_clerk_approval` says, and are marked as machine-written.
+
 ## Non-goals (of this design)
 
 - Editing video, switching by hand between many cameras like a vision mixer, or graphics
@@ -212,6 +228,15 @@ system says is open. Each camera in the seat table is a capture source into the 
 and the picture cuts to the camera of the open microphone when its preset has been
 recalled. **(call)** What kind of sources these are is asked at the end.
 
+Instead of `input-selector`, each camera and the mixer run in a small pipeline of their own
+and a clock in Rust hands the main pipeline one picture and one piece of sound at a time:
+the room's only while the meeting is on air, otherwise a slate and silence. A camera that
+fails is replaced by a slate and started again without disturbing the rest, and nothing
+from a closed session can wait in a buffer until the room is on air again. The recording
+and the stream to the server are pipelines of their own too, so one failing leaves the
+other. Speech sound and a small preview (JPEG) travel as lines on the helper's output, the
+same on every system. **(call)**
+
 With no capture device (`--demo`), test picture and a played recording stand in, so the
 whole chain runs on any computer.
 
@@ -348,9 +373,8 @@ the capture sources are sized for the development machine only.
 website: the public player and a searchable archive are part of Svale, and can be embedded
 in the municipality's own site.
 
-**4. Closed sessions on disk.** As written here nothing from a closed session is recorded
-anywhere. If the municipality must keep its own recording of closed sessions, it would be
-a separate, local-only file, and that is a part to design.
+**4. Closed sessions on disk.** Settled: the ministry's guide says closed
+meetings may not be transmitted or recorded. Nothing is.
 
 ## Left to the builder
 

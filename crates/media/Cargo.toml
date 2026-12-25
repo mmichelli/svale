@@ -1,0 +1,18 @@
+[package]
+name = "svale-media"
+description = "Picture and sound: a helper process around GStreamer."
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+svale-core = { path = "../core" }
+gst = { package = "gstreamer", version = "0.25" }
+gst-app = { package = "gstreamer-app", version = "0.25" }
+serde_json = "1"
+anyhow = "1"
+
+[dev-dependencies]
+tempfile = "3"

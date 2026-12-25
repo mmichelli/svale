@@ -3,5 +3,6 @@
 //! to show, and the captions.
 pub mod captions;
 pub mod director;
+pub mod media;
 pub mod meeting;
 pub mod profile;
