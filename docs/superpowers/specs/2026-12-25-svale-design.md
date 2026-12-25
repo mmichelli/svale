@@ -299,8 +299,11 @@ the network. `svale-service` therefore comes with the Linux window, in step 5. *
 
 - **Chambers connect out** to `wss://…/v1/agent/connect` with a key. The server keeps the
   list of those connected.
-- **API**: `POST /v1/meetings/{id}/state`, `/agenda`, `/camera/preset` are passed down the
-  chamber's connection. Signed JSON webhooks go out for `meeting.started`,
+- **API**: `POST /v1/meetings/{id}/state`, `/agenda`, `/agenda/item`, `/camera/preset` are passed down the
+  chamber's connection. `/agenda/item` says which item the meeting is on: `{"to": "next"}`,
+  `"previous"` or a number, and `"from"` so that two who press at once move it once. An
+  assistant on the chamber PC has the same command. Neither can use it in a closed session.
+  Signed JSON webhooks go out for `agenda.item`, `meeting.started`,
   `meeting.paused`, `meeting.resumed`, `transcript.segment`, `meeting.archived`.
 - **Stream**: one encrypted SRT stream in per meeting, low-latency HLS out (two-second
   segments in half-second parts, three to six seconds behind). The packaging runs in a helper process per live

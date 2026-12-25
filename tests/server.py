@@ -54,6 +54,8 @@ def watched(d):
     r = Relay(d); s, id = begin(d, r); c = s.c
     code, a = r.post(f"/v1/meetings/{id}/state", {"state": "active"}); assert code == 200 and a["waits_for_the_clerk"], a
     c.until("offered", lambda x: x["meeting"]["offered"] and x["meeting"]["wanted"] == "idle"); c.go("active"); t0 = time.time()
+    code, a = r.post(f"/v1/meetings/{id}/agenda/item", {"to": "next"}); assert code == 200 and a["item"] == 1, a; soon("the item for the public", lambda: r.json(f"/live/{id}/now.json")["item"] == 1)
+    code, a = r.post(f"/v1/meetings/{id}/agenda/item", {"to": "next"}); assert code == 409 and "last item" in a["error"], a
     p = f"/live/{id}/"; lists = soon("a playlist", lambda: r.get(p + "index.m3u8").decode()); first = time.time() - t0
     soon("a line for the public", lambda: r.json(p + "now.json")["lines"]); assert r.json(p + "now.json")["state"] == "active"
     n = int(re.findall(r"/s(\d+)\.\d+\.mp4", lists)[-1]) + 1; t = time.time(); lists = r.get(p + f"index.m3u8?_HLS_msn={n}&_HLS_part=0").decode(); assert f"/s{n}.0.mp4" in lists, lists

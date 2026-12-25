@@ -49,6 +49,7 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/agent/files/{meeting}/{file}", put(chamber::upload).get(chamber::have))
         .route("/v1/meetings/{id}/state", post(chamber::state))
         .route("/v1/meetings/{id}/agenda", post(chamber::agenda))
+        .route("/v1/meetings/{id}/agenda/item", post(chamber::item))
         .route("/v1/meetings/{id}/camera/preset", post(chamber::preset))
         .route("/v1/settings", put(clerk::settings))
         .route("/v1/meetings", get(clerk::all))

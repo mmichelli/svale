@@ -13,7 +13,7 @@ def whole(d):
     def room(seen, to, pause=0):
         nonlocal t
         l = p.stdout.readline().strip(); assert l == seen, l + p.stdout.read()[-800:]; took.append(f"{seen} {time.monotonic() - t:.1f}s"); time.sleep(pause); s.c.go(to)
-        if to == "active": s.c.ask("speaker", mic="1"); s.c.ask("stamp", item=0)
+        if to == "active": s.c.ask("speaker", mic="1"); s.c.ask("item", to=1)
         t = time.monotonic(); p.stdin.write(to + "\n"); p.stdin.flush()
     try:
         room("idle", "active"); room("live", "closed", 4); room("closed", "active"); room("again", "ended", 3); l = p.stdout.readline().strip(); assert l == "done", l + p.stdout.read()[-800:]

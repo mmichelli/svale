@@ -136,14 +136,26 @@ impl Station {
             "agenda" => {
                 let new = agenda(&v["agenda"]);
                 let m = self.meeting.as_mut().ok_or("There is no meeting yet.")?;
-                // An item that keeps its name keeps its time.
-                m.agenda = new.into_iter().map(|mut i| { i.at_ms = i.at_ms.or(m.agenda.iter().find(|o| o.title == i.title).and_then(|o| o.at_ms)); i }).collect();
+                (m.agenda, m.item) = svale_core::agenda::replace(&m.agenda, m.item, new);
                 self.save()?;
+            }
+            "item" => {
+                let to = svale_core::agenda::To::read(&v["to"])?;
+                let (state, at) = (self.rules.want(), self.time());
+                let m = self.meeting.as_mut().ok_or("There is no meeting yet.")?;
+                if state == State::Ended { return Err("The meeting has ended.".into()) }
+                if state == State::Closed && who == Who::Outside { return Err("Only the clerk in the room can do this during a closed session.".into()) }
+                // Two that press at the same moment move it once.
+                if let Some(from) = v.get("from") { if from.as_u64() != m.item.map(|n| n as u64) { return Err(m.item.map_or("The meeting is not on any item now.".into(), |n| format!("The meeting is on item {n} now."))) } }
+                svale_core::agenda::go(&mut m.agenda, &mut m.item, to, (state == State::Active).then_some(at))?;
+                let now = m.item;
+                self.save()?;
+                return Ok(json!({"item": now}));
             }
             "stamp" => {
                 let at = self.time();
                 let m = self.meeting.as_mut().ok_or("There is no meeting yet.")?;
-                let i = v["item"].as_u64().ok_or("Say which item.")? as usize;
+                let i = v["item"].as_u64().filter(|n| *n > 0).ok_or("Say which item, counted from 1.")? as usize - 1;
                 m.agenda.get_mut(i).ok_or("There is no such item.")?.at_ms = if v["clear"] == true { None } else { Some(at) };
                 self.save()?;
             }
@@ -182,7 +194,7 @@ impl Station {
     fn new_meeting(&mut self, title: String, agenda: Vec<Item>) -> Result<(), String> {
         self.rules = Rules::new(&boot());
         let began = now_ms();
-        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, recordings: Vec::new(), delivered: false };
+        let m = Meeting { id: format!("{began}"), title, began, kept: self.rules.kept(), agenda, item: None, recordings: Vec::new(), delivered: false };
         self.store.save(&m)?;
         self.older.extend(self.meeting.replace(m));
         self.director = Director::default();
@@ -200,6 +212,8 @@ impl Station {
         match self.rules.ask(who, to).map_err(|e| e.to_string())? {
             Asked::Offered => Ok(json!({"offered": true})),
             told => {
+                let at = self.time();
+                if let (State::Active, Some(m)) = (to, &mut self.meeting) { svale_core::agenda::begin(&mut m.agenda, m.item, Some(at)) }
                 // On disk before anybody acts on it.  Going off air goes ahead even when the disk refuses.
                 if let Err(e) = self.keep() { if to == State::Active { self.rules = before; let _ = self.keep(); return Err(e) } self.trouble.insert("disk", e); }
                 if let Asked::Tell(c) = told { self.tell_mode(c) }
@@ -438,9 +452,10 @@ impl Station {
             Heard::Said(FromServer::Viewers { count }) => self.relay.viewers = count,
             Heard::Said(FromServer::Ask { id, what }) => {
                 // Only what an outside system has a use for.
-                let r = match what["cmd"].as_str() { Some("go" | "agenda" | "preset") => self.asked(0, Who::Outside, &what), _ => Err("The chamber does not do that for others.".into()) };
+                let r = match what["cmd"].as_str() { Some("go" | "agenda" | "item" | "preset") => self.asked(0, Who::Outside, &what), _ => Err("The chamber does not do that for others.".into()) };
                 let offered = matches!(&r, Ok(v) if v["offered"] == true);
-                self.say(FromChamber::Answer { id, ok: r.is_ok(), error: r.err().unwrap_or_default(), offered });
+                let item = self.meeting.as_ref().and_then(|m| m.item);
+                self.say(FromChamber::Answer { id, ok: r.is_ok(), error: r.err().unwrap_or_default(), offered, item });
             }
         }
     }
@@ -582,7 +597,7 @@ impl Station {
     fn state(&self) -> Value {
         let m = self.meeting.as_ref();
         json!({
-            "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda,
+            "meeting": m.map(|m| json!({"id": m.id, "title": m.title, "began": m.began, "time_ms": self.time(), "state": self.rules.shown(), "wanted": self.rules.want(), "offered": self.rules.offered(), "agenda": m.agenda, "item": m.item,
                 "files": m.recordings.len(), "to_send": m.to_send().count()})),
             "to_send": self.meeting.iter().chain(&self.older).map(|m| m.to_send().count()).sum::<usize>(),
             "quiet": self.quiet,

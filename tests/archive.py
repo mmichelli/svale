@@ -21,7 +21,7 @@ def held(d, seconds, r=None):
     # Noise that never repeats, and a picture that always moves: no two packets are alike.
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25,noise=alls=12:allf=t", "-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=0.3:sample_rate=48000", "-t", "45", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-g", "25", "-c:a", "pcm_s16le", f"{d}/in.mkv"], check=True)
     p = station.PROFILE.replace('sound = "test"', f'sound = "file://{d}/in.mkv"').replace('source = "test"', f'source = "file://{d}/in.mkv"')
-    r = r or Relay(d); s, id = begin(d, r, profile=p); s.c.until("picture and sound", lambda x: x["microphone"] and x["cameras"].get("a")); s.c.go("active"); s.c.ask("speaker", mic="1"); time.sleep(seconds / 2); s.c.ask("stamp", item=0); time.sleep(seconds / 2)
+    r = r or Relay(d); s, id = begin(d, r, profile=p); s.c.until("picture and sound", lambda x: x["microphone"] and x["cameras"].get("a")); s.c.go("active"); s.c.ask("speaker", mic="1"); time.sleep(seconds / 2); s.c.ask("stamp", item=1); time.sleep(seconds / 2)
     s.c.go("recess"); s.c.go("closed"); time.sleep(1); s.c.go("active"); time.sleep(3); s.c.go("ended")
     return r, s, id, soon("the video", lambda: (m := r.json(f"/api/meeting/{id}"))["video"] and m, 30)
 

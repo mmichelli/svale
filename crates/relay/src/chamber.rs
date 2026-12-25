@@ -174,11 +174,19 @@ async fn ask(app: &Shared, h: &HeaderMap, id: &str, what: Value) -> Result<Json<
     let got = if sent.is_ok() { tokio::time::timeout(Duration::from_secs(10), answer).await.ok().and_then(Result::ok) } else { None };
     app.asked.lock().unwrap().remove(&no);
     match got {
-        Some(FromChamber::Answer { ok: true, offered, .. }) => Ok(Json(json!({"ok": true, "waits_for_the_clerk": offered}))),
+        Some(FromChamber::Answer { ok: true, offered, item, .. }) => Ok(Json(json!({"ok": true, "waits_for_the_clerk": offered, "item": item}))),
         Some(FromChamber::Answer { error, .. }) => Err(Refuse(StatusCode::CONFLICT, error)),
         _ => Err(away()),
     }
 }
 pub async fn state(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>, Json(v): Json<Value>) -> Result<Json<Value>, Refuse> { ask(&app, &h, &id, json!({"cmd": "go", "to": v["state"]})).await }
 pub async fn agenda(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>, Json(v): Json<Value>) -> Result<Json<Value>, Refuse> { ask(&app, &h, &id, json!({"cmd": "agenda", "agenda": v["agenda"]})).await }
+/// Which item the meeting is on: `{"to": "next"}`, `"previous"`, a number from 1, or null.
+/// With `"from"`, only if it is on that one now.
+pub async fn item(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>, Json(v): Json<Value>) -> Result<Json<Value>, Refuse> {
+    let Some(to) = v.get("to") else { return Err(Refuse(StatusCode::BAD_REQUEST, "Say where to: \"next\", \"previous\", or an item's number.".into())) };
+    let mut what = json!({"cmd": "item", "to": to});
+    if let Some(from) = v.get("from") { what["from"] = from.clone() }
+    ask(&app, &h, &id, what).await
+}
 pub async fn preset(State(app): State<Shared>, h: HeaderMap, Path(id): Path<String>, Json(v): Json<Value>) -> Result<Json<Value>, Refuse> { ask(&app, &h, &id, json!({"cmd": "preset", "camera": v["camera"], "preset": v["preset"]})).await }

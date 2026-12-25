@@ -11,9 +11,10 @@ const playing = async (t, what) => { const at = await t.until(what, () => { cons
 const text = s => document.querySelector(s)?.textContent;
 try {
   const t = await b.tab(`${url}/m/${id}?lang=nb`, { height: 1000 }); await t.until("not begun", () => document.querySelector(".stand strong").textContent === "Møtet har ikke startet" && !document.querySelector(".stand").hidden); await audit(t, "idle");
-  say("idle"); await next(); await playing(t, "the broadcast"); await t.until("live words", () => document.querySelector(".now b") && !document.querySelector("#badge").hidden); await audit(t, "live");
+  globalThis.tab = t; say("idle"); await next(); await playing(t, "the broadcast"); await t.until("live words", () => document.querySelector(".now b") && !document.querySelector("#badge").hidden && document.querySelector("#item").textContent === "Sak 1: Budsjett"); await audit(t, "live");
   say("live"); await next(); await t.until("closed", () => document.querySelector(".stand strong").textContent === "Møtet er lukket" && document.querySelector("video").hidden); await audit(t, "closed");
   say("closed"); await next(); await playing(t, "the broadcast after the closed session");
+  await t.js(() => { document.querySelector("video").playbackRate = 0; }); await sleep(1000); await playing(t, "a frozen player, begun again");
   say("again"); await next(); await t.until("the recording, without loading the page again", () => document.querySelector("video").src.includes("/video/") && document.querySelector(".cases a"));
   await t.js(() => document.querySelector(".cases a").click()); await playing(t, "the recording"); must(await t.js(() => location.search === "?sak=1"), "the case is not in the address"); must(await t.js(() => document.querySelectorAll(".wire use").length === 1), "no bird"); await audit(t, "recorded");
   await t.js(() => document.querySelector("[data-l=en]").click()); must(await t.js(text, "#w") === "What was said", "not in English");
@@ -31,4 +32,6 @@ try {
   await c.js(() => { [...document.querySelectorAll("button")].find(x => x.textContent === "Trekk tilbake møtet" && !x.closest("dialog")).click(); }); await c.until("asked first", () => document.querySelector("dialog").open && document.activeElement.textContent === "Avbryt"); await audit(c, "withdraw"); await c.js(() => document.querySelector("dialog [value=yes]").click()); await c.until("withdrawn", () => document.querySelector(".left").textContent === "Trukket tilbake");
   const g = await b.tab(`${url}/m/${id}`); await g.until("gone", () => document.querySelector("h1")?.textContent === "Fant ikke siden"); await audit(g, "gone"); await sleep(5200); const a = await b.tab(`${url}/svaledal?lang=nb`, { width: 390, height: 800, dark: true }); await a.until("empty", () => document.querySelector("#out p")); await audit(a, "empty"); must(await a.js(() => document.documentElement.scrollWidth <= innerWidth), "wider than a phone");
   const wrong = [t, c, s, a].flatMap(x => x.wrong).filter(w => !/40[04]|index.m3u8/.test(w)); must(!wrong.length, wrong.join("; ")); say("done");
-} catch (e) { console.log("FAILED " + e.message); process.exitCode = 1; } finally { await b.close(); process.exit(); }
+} catch (e) {
+  const how = await globalThis.tab?.js(() => { const v = document.querySelector("video"), r = b => Array.from({ length: b.length }, (_, i) => [b.start(i).toFixed(2), b.end(i).toFixed(2)]); return JSON.stringify({ at: v.currentTime, ready: v.readyState, paused: v.paused, hidden: v.hidden, buffered: r(v.buffered), seekable: r(v.seekable), error: v.error?.message }); }).catch(String);
+  console.log("FAILED " + e.message + " " + how); process.exitCode = 1; } finally { await b.close(); process.exit(); }

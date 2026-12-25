@@ -68,7 +68,7 @@ fn standing(app: &Shared, id: &str) -> Result<Value, Refuse> {
     let saying = app.saying.lock().unwrap().get(id).cloned();
     let sent = app.live.lock().unwrap().get(id).is_some_and(|s| !s.live.empty());
     let watching = app.viewers.lock().unwrap().get_mut(id).map_or(0, Watching::count);
-    Ok(json!({"title": m.title, "state": m.state, "began": m.began, "agenda": m.agenda, "lines": lines, "saying": saying, "sent": sent, "watching": watching}))
+    Ok(json!({"title": m.title, "state": m.state, "began": m.began, "agenda": m.agenda, "item": m.item, "lines": lines, "saying": saying, "sent": sent, "watching": watching}))
 }
 
 // ---- the archive ----

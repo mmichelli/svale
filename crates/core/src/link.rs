@@ -16,6 +16,8 @@ pub struct Meeting {
     /// The state that is confirmed; none while it changes.
     pub state: Option<State>,
     pub agenda: Vec<Item>,
+    /// The item the meeting is on, counted from 1.
+    #[serde(default)] pub item: Option<usize>,
     /// The recordings that are finished, and where each begins.
     pub files: Vec<(String, u64)>,
     /// Whether a recording is still being written, or its helper is starting again.
@@ -30,7 +32,7 @@ pub enum FromChamber {
     /// Lines from number `from` on.
     Lines { meeting: String, from: usize, lines: Vec<Segment> },
     Saying { meeting: String, line: Segment },
-    Answer { id: u64, ok: bool, #[serde(default)] error: String, #[serde(default)] offered: bool },
+    Answer { id: u64, ok: bool, #[serde(default)] error: String, #[serde(default)] offered: bool, #[serde(default)] item: Option<usize> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

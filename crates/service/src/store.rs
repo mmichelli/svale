@@ -16,6 +16,7 @@ pub struct Meeting {
     pub began: u64,
     pub kept: Kept,
     #[serde(default)] pub agenda: Vec<Item>,
+    #[serde(default)] pub item: Option<usize>,
     #[serde(default)] pub recordings: Vec<Recording>,
     /// The server has the whole of an ended meeting: every line and recording.
     #[serde(default)] pub delivered: bool,
@@ -39,7 +40,7 @@ impl Meeting {
 
     /// As the server is told of it.  `lines` is how many there are.
     pub fn told(&self, state: Option<State>, lines: usize) -> link::Meeting {
-        link::Meeting { id: self.id.clone(), title: self.title.clone(), began: self.began, state, agenda: self.agenda.clone(),
+        link::Meeting { id: self.id.clone(), title: self.title.clone(), began: self.began, state, agenda: self.agenda.clone(), item: self.item,
             files: self.recordings.iter().filter(|r| r.closed).map(|r| (r.file.clone(), r.at_ms)).collect(), open: self.recordings.iter().any(|r| !r.closed), lines }
     }
 }

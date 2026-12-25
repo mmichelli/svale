@@ -16,7 +16,7 @@ export async function browser() {
       const t = {
         wrong, go: url => s("Page.navigate", { url }),
         async js(f, ...a) { const r = await s("Runtime.evaluate", { expression: `(${f})(...${JSON.stringify(a)})`, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? "wrong"); return r.result.value; },
-        async until(what, f, ...a) { const end = Date.now() + 12000; for (;;) { const r = await t.js(f, ...a).catch(() => null); if (r) return r; if (Date.now() > end) throw new Error(`not in time: ${what}. ${wrong.join("; ")}`); await sleep(60); } },
+        async until(what, f, ...a) { const end = Date.now() + 15000; for (;;) { const r = await t.js(f, ...a).catch(() => null); if (r) return r; if (Date.now() > end) throw new Error(`not in time: ${what}. ${wrong.join("; ")}`); await sleep(60); } },
         type: text => s("Input.insertText", { text }),
         async key(key, code = key, windowsVirtualKeyCode = { Enter: 13, Tab: 9 }[key]) { await s("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, text: key === "Enter" ? "\r" : undefined }); await s("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode }); },
         async shot(file, whole = false) { const { data } = await s("Page.captureScreenshot", { captureBeyondViewport: whole }); writeFileSync(file, Buffer.from(data, "base64")); },

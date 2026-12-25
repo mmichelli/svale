@@ -20,13 +20,13 @@ CREATE INDEX events_of ON events(place, id);
 CREATE TABLE log(meeting TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, at INTEGER NOT NULL, what TEXT NOT NULL);
 -- A line's number here is the meeting's n, times a million, and its own.
 CREATE VIRTUAL TABLE words USING fts5(text, speaker, tokenize='unicode61 remove_diacritics 0');
-"];
+", "ALTER TABLE meetings ADD COLUMN item INTEGER;"];
 
 pub struct Db(Mutex<Connection>);
 #[derive(Debug, Clone)]
 pub struct Place { pub id: i64, pub slug: String, pub name: String, pub keep_days: Option<i64>, pub need_yes: bool, pub hook_url: Option<String>, pub hook_secret: Option<String> }
 #[derive(Debug, Clone)]
-pub struct Row { pub id: String, pub place: i64, pub title: String, pub began: u64, pub state: String, pub agenda: Vec<svale_core::link::Item>, pub files: Vec<(String, u64)>, pub open: bool,
+pub struct Row { pub id: String, pub place: i64, pub title: String, pub began: u64, pub state: String, pub agenda: Vec<svale_core::link::Item>, pub item: Option<usize>, pub files: Vec<(String, u64)>, pub open: bool,
     /// Where each stretch of the master begins, in the meeting's time and the master's, and how long it is.
     pub spans: Vec<(u64, u64, u64)>, pub master: bool, pub ended_at: Option<u64>, pub captions_ok_at: Option<u64>, pub withdrawn: bool,
     pub draft: Option<serde_json::Value>, pub draft_no: i64, pub approved_no: i64, pub out_no: i64, pub cuts: Vec<(u64, u64)>,
@@ -80,13 +80,15 @@ impl Db {
         let id = format!("{}-{}", p.slug, m.id);
         let mut c = self.lock();
         let t = c.transaction()?;
-        let old: Option<String> = t.query_row("SELECT state FROM meetings WHERE id=?", [&id], |r| r.get(0)).optional()?;
-        let was = old.clone().unwrap_or_else(|| "idle".into());
+        let old: Option<(String, Option<i64>)> = t.query_row("SELECT state,item FROM meetings WHERE id=?", [&id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let (was, was_on) = old.unwrap_or_else(|| ("idle".into(), None));
+        let on = m.item.map(|n| n as i64);
         // While it changes, the public is shown what was.
         let state = m.state.map_or_else(|| was.clone(), |s| state_name(s).to_string());
-        t.execute("INSERT INTO meetings(id,place,local,title,began,state,agenda,files,open) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)
-            ON CONFLICT(id) DO UPDATE SET title=?4,state=?6,agenda=CASE WHEN master THEN agenda ELSE ?7 END,files=?8,open=?9",
-            params![id, p.id, m.id, m.title, m.began as i64, state, js(&m.agenda), js(&m.files), m.open])?;
+        t.execute("INSERT INTO meetings(id,place,local,title,began,state,agenda,files,open,item) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+            ON CONFLICT(id) DO UPDATE SET title=?4,state=?6,agenda=CASE WHEN master THEN agenda ELSE ?7 END,files=?8,open=?9,item=?10",
+            params![id, p.id, m.id, m.title, m.began as i64, state, js(&m.agenda), js(&m.files), m.open, on])?;
+        if on != was_on { say(&t, p.id, "agenda.item", &serde_json::json!({"meeting": id, "item": on, "title": m.item.and_then(|n| m.agenda.get(n - 1)).map(|i| &i.title)}))? }
         if state != was {
             let kind = match (was.as_str(), state.as_str()) { ("idle", "active") => Some("meeting.started"), (_, "recess" | "closed") => Some("meeting.paused"), (_, "active") => Some("meeting.resumed"), _ => None };
             if let Some(k) = kind { say(&t, p.id, k, &serde_json::json!({"meeting": id, "title": m.title, "state": state}))? }
@@ -243,12 +245,12 @@ pub fn say(c: &Connection, place: i64, kind: &str, body: &serde_json::Value) -> 
 }
 fn js(v: &impl serde::Serialize) -> String { serde_json::to_string(v).unwrap_or_else(|_| "[]".into()) }
 fn place(r: &rusqlite::Row) -> R<Place> { Ok(Place { id: r.get(0)?, slug: r.get(1)?, name: r.get(2)?, keep_days: r.get(3)?, need_yes: r.get(4)?, hook_url: r.get(5)?, hook_secret: r.get(6)? }) }
-const ROW: &str = "id,place,title,began,state,agenda,files,open,spans,master,ended_at,captions_ok_at,withdrawn,draft,draft_no,approved_no,out_no,cuts,cut_no,made_no";
+const ROW: &str = "id,place,title,began,state,agenda,files,open,spans,master,ended_at,captions_ok_at,withdrawn,draft,draft_no,approved_no,out_no,cuts,cut_no,made_no,item";
 fn row(r: &rusqlite::Row) -> R<Row> {
     fn un<T: serde::de::DeserializeOwned + Default>(s: String) -> T { serde_json::from_str(&s).unwrap_or_default() }
     let at = |v: Option<i64>| v.map(|v| v as u64);
     Ok(Row { id: r.get(0)?, place: r.get(1)?, title: r.get(2)?, began: r.get::<_, i64>(3)? as u64, state: r.get(4)?, agenda: un(r.get(5)?), files: un(r.get(6)?), open: r.get(7)?, spans: un(r.get(8)?), master: r.get(9)?,
-        ended_at: at(r.get(10)?), captions_ok_at: at(r.get(11)?), withdrawn: r.get(12)?, draft: r.get::<_, Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()), draft_no: r.get(14)?, approved_no: r.get(15)?, out_no: r.get(16)?, cuts: un(r.get(17)?), cut_no: r.get(18)?, made_no: r.get(19)? })
+        ended_at: at(r.get(10)?), captions_ok_at: at(r.get(11)?), withdrawn: r.get(12)?, draft: r.get::<_, Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()), draft_no: r.get(14)?, approved_no: r.get(15)?, out_no: r.get(16)?, cuts: un(r.get(17)?), cut_no: r.get(18)?, made_no: r.get(19)?, item: r.get::<_, Option<i64>>(20)?.map(|n| n as usize) })
 }
 
 #[cfg(test)]
@@ -261,7 +263,7 @@ mod tests {
         let (chamber, admin) = d.add_place("svaledal", "Svaledal").unwrap();
         assert!(d.chamber(&admin).unwrap().is_none() && d.admin(&chamber).unwrap().is_none(), "one key is not the other");
         let p = d.chamber(&chamber).unwrap().unwrap();
-        let m = Meeting { id: "1".into(), title: "M".into(), began: 0, state: Some(State::Active), agenda: vec![], files: vec![], open: true, lines: 0 };
+        let m = Meeting { id: "1".into(), title: "M".into(), began: 0, state: Some(State::Active), agenda: vec![], item: None, files: vec![], open: true, lines: 0 };
         let id = d.take(&p, &m).unwrap();
         assert_eq!(d.add_lines(p.id, &id, 0, &[line(1), line(2)]).unwrap(), 2);
         assert_eq!(d.add_lines(p.id, &id, 1, &[line(2), line(3)]).unwrap(), 3);

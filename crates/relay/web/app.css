@@ -71,8 +71,10 @@ mark { background: var(--mark); color: inherit; padding-inline: .1em; border-rad
 .watch > div { min-width: 0; }
 video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0A0F18; border-radius: .4rem; }
 .stand { display: grid; place-content: center; justify-items: center; text-align: center; gap: .5rem; aspect-ratio: 16 / 9; padding: 1.5rem; border-radius: .4rem; background: var(--sky); }
-.stand svg { width: 4.5rem; fill: var(--back); }
+.stand img { width: 6rem; height: 6rem; }
 .stand strong { font-size: 1.375rem; }
+#item { margin-top: 1rem; font-weight: 700; font-size: 1.25rem; }
+#item:empty { display: none; }
 .now { min-height: 5.4em; margin-top: 1rem; font-size: 1.375rem; line-height: 1.4; }
 .now b { display: block; font-size: 1.125rem; }
 .wire { display: block; width: 100%; height: 5.5rem; margin-top: .75rem; cursor: pointer; overflow: visible; touch-action: manipulation; }

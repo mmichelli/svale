@@ -67,10 +67,10 @@ def whole(d):
     s = Station(d); c = s.c; c.ask("watch"); c.ask("new", title="Kommunestyret", agenda=["Budsjett", "Skolevei"]); c.at("idle")
     ai = Guest(d, "assistant"); assert ai.ask("go", to="active")["result"] == {"offered": True}
     c.until("offered", lambda x: x["meeting"]["offered"] and x["meeting"]["wanted"] == "idle")
-    c.go("active"); c.ask("speaker", mic="1"); c.ask("stamp", item=0)
+    c.go("active"); c.ask("speaker", mic="1"); assert ai.ask("item", to="next")["result"] == {"item": 1}; ai.ask("item", ok=False, to="next", **{"from": 2}); ai.ask("item", to=1, **{"from": 1})
     c.until("a line by Kari", lambda x: any(l["speaker"] == "Kari Nordmann" for l in x["lines"]), 12)
     c.go("closed"); n = c.state["line_count"]; time.sleep(4); assert c.state["line_count"] <= n + 1, "words from a closed session"
-    ai.ask("go", ok=False, to="recess"); c.go("active"); time.sleep(1); ai.ask("go", to="recess"); c.at("recess"); c.go("ended")
+    ai.ask("go", ok=False, to="recess"); ai.ask("item", ok=False, to="next"); c.go("active"); time.sleep(1); ai.ask("go", to="recess"); c.at("recess"); c.go("ended")
     assert [x["at_ms"] is not None for x in c.state["meeting"]["agenda"]] == [True, False]
     f = files(d); assert len(f) == 2 and all(length(x) > 1 for x in f), f
     assert any("preview" in m for m in c.more) and any("level" in m for m in c.more)

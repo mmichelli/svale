@@ -65,7 +65,15 @@ async function play() {
   } else video.src = src;
   video.play().catch(() => {});
 }
+// A player that has stood still while the broadcast goes on is begun again.
+let stood = { at: -1, since: 0 };
+function unstick() {
+  if (!live || video.paused || video.currentTime !== stood.at) { stood = { at: video.currentTime, since: Date.now() }; return; }
+  if (Date.now() - stood.since > 6000) { stop(); stood = { at: -1, since: Date.now() }; }
+}
 function drawLive() {
+  const c = m.now.agenda[m.now.item - 1], on = c ? t("on_item", { n: m.now.item, title: c.title }) : "";
+  if ($("#item").textContent !== on) $("#item").textContent = on;
   const box = $(".now"); const s = live && m.now.saying?.text ? m.now.saying : m.now.lines.at(-1);
   const text = s ? `${s.speaker}|${s.text}` : ""; if (text && text === said) return; said = text;
   box.replaceChildren(...(s ? [el("b", {}, s.speaker || t("unknown")), s.text] : [t("captions_soon")]));
@@ -77,6 +85,7 @@ async function step() {
       const r = await get(`/api/meeting/${id}`); Object.assign(m, r); if (r.video) { showRecorded(); return; }
       stop(); $("#live").hidden = true; stand("soon"); return;
     }
+    if (n.state === "active" && n.sent) unstick(); else stood = { at: -1, since: Date.now() };
     $("#live").hidden = n.state !== "active"; $("#badge").hidden = n.state !== "active";
     if (n.state === "active" && n.sent) { stand(null); play(); } else if (n.state === "closed" || n.state === "idle" || (n.state === "recess" && !n.sent)) { stop(); stand(n.state); } else if (n.state === "recess") { stand(null); play(); }
     drawLive();
