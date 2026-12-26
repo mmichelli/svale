@@ -10,7 +10,7 @@ mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$data/applications" "$data/icons
 # Put together aside, so a full disk leaves the version that was there.
 rm -rf "$lib.new"; mkdir "$lib.new"
 for p in svale svale-service svale-media svale-engine svale-mcp; do install -m755 "$built/$p" "$lib.new/"; done
-install -m644 "$built"/*.so "$lib.new/"
+install -m644 "$built"/*.so "$root/LICENSE" "$root/THIRD-PARTY.md" "$lib.new/"
 install -m755 "$root/scripts/get-models.sh" "$root/packaging/linux/uninstall.sh" "$lib.new/"
 rm -rf "$lib.old"; if [ -d "$lib" ]; then mv "$lib" "$lib.old"; fi
 mv "$lib.new" "$lib"; rm -rf "$lib.old"

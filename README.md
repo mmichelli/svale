@@ -52,8 +52,7 @@ of it. The same text is at [svale.michelli.no/llms.txt](https://svale.michelli.n
 
 ## Licence
 
-Svale is [MIT licensed](LICENSE). The font and the video player in the server's pages have their own
-licences, beside them in `crates/relay/web`.
+Svale is [MIT licensed](LICENSE); what it is built on is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## What is where
 
