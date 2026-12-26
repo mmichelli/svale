@@ -2,7 +2,9 @@
 import { spawn } from "node:child_process"; import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function browser(more = []) {
-  const dir = mkdtempSync(join(tmpdir(), "svale-chrome-")), p = spawn(process.env.CHROME ?? "chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=0", `--user-data-dir=${dir}`, ...more, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const dir = mkdtempSync(join(tmpdir(), "svale-chrome-")), p = spawn(process.env.CHROME ?? "chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=0", `--user-data-dir=${dir}`, ...more, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  // However this program ends, the browser and its folder go with it: it has a group of its own to be told by.
+  let closed = false; process.on("exit", () => { if (closed) return; try { process.kill(-p.pid, "SIGKILL"); } catch {} try { rmSync(dir, { recursive: true, force: true }); } catch {} });
   const url = await new Promise((ok, no) => { let s = ""; p.stderr.on("data", d => { s += d; const m = s.match(/ws:\/\/\S+/); if (m) ok(m[0]); }); p.on("exit", () => no(new Error("no browser: " + s))); });
   const ws = new WebSocket(url); await new Promise(r => ws.onopen = r); let n = 0; const wait = new Map(), hear = new Map();
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const w = wait.get(m.id); if (!w) return; wait.delete(m.id); m.error ? w[1](new Error(m.error.message)) : w[0](m.result); } else hear.get(m.sessionId)?.(m); };
@@ -26,7 +28,7 @@ export async function browser(more = []) {
     async close() {
       // The program that was started may only be what starts the browser: the browser itself is told to go.
       const gone = new Promise(r => { ws.onclose = r; setTimeout(r, 5000); }); ws.send(JSON.stringify({ id: ++n, method: "Browser.close" })); await gone;
-      p.kill(); await new Promise(r => p.exitCode !== null || p.signalCode !== null ? r() : p.on("exit", r)); for (let i = 0; i < 20; i++) { try { rmSync(dir, { recursive: true, force: true }); return; } catch { await sleep(100); } } },
+      p.kill(); await new Promise(r => p.exitCode !== null || p.signalCode !== null ? r() : p.on("exit", r)); closed = true; for (let i = 0; i < 20; i++) { try { rmSync(dir, { recursive: true, force: true }); return; } catch { await sleep(100); } } },
   };
-  process.once("SIGTERM", () => b.close().finally(() => process.exit(1))); return b;
+  for (const sign of ["SIGTERM", "SIGINT", "SIGHUP"]) process.once(sign, () => b.close().finally(() => process.exit(1))); return b;
 }

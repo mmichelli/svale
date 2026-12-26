@@ -3,7 +3,7 @@
 
     source scripts/dev-env.sh; scripts/build.sh && tests/window.py FOLDER_FOR_PICTURES
 """
-import os, signal, subprocess, sys, tempfile, time
+import os, shutil, signal, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import station
 from station import BIN, Station
@@ -94,6 +94,10 @@ def setup(out, d, s, screen):
 def first(out, d, s, screen):
     """Before anything is set up."""
     w = window(d, screen); time.sleep(4); screen.shot(f"{out}/first.png"); return [w]
+def stop(p):
+    p.terminate()
+    try: p.wait(10)
+    except subprocess.TimeoutExpired: p.kill(); p.wait()
 def run(out, f, profile):
     d = tempfile.mkdtemp(); s = Station(d, profile); screen = Screen(d); all = []
     try:
@@ -101,9 +105,14 @@ def run(out, f, profile):
         for w in all: assert w.poll() is None, "the window died"
         said = [l for l in open(f"{d}/window.err") if "CRITICAL" in l or "Gtk-WARNING" in l or "panicked" in l]; assert not said, said[:5]
         print("ok    ", f.__name__)
+    except Exception: print("        what it left is in", d); raise
     finally:
         for w in all: shut(w)
-        screen.close(); s.p.terminate(); s.p.wait()
+        screen.close()
+        # The station, and the server if the test started one.
+        for p in station.LEFT:
+            if any(str(a).startswith(d) for a in p.args) and p.poll() is None: stop(p)
+    shutil.rmtree(d, ignore_errors=True)
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True); bad = 0
     for f, p in ((first, None), (setup, PROFILE), (meeting, PROFILE), (keys, PROFILE), (closed, PROFILE), (plans, PROFILE), (during, PROFILE), (afterwards, PROFILE)):
