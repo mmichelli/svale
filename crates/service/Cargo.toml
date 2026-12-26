@@ -3,6 +3,7 @@ name = "svale-service"
 description = "The station: runs the meeting and its helpers, with or without a window."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [lints]
 workspace = true

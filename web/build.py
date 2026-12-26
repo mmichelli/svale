@@ -132,7 +132,7 @@ def shell(lang, page, body):
     <div><h2>Svale</h2><ul>{more}</ul></div>
     <div><h2>{t('Its sisters', 'Søstrene')}</h2><ul><li><a href="https://elg.michelli.no/{t('', 'no/')}">{t('Elg, for meeting notes', 'Elg, for møtenotater')}</a></li><li><a href="https://ravn.michelli.no/{t('', 'no/')}">{t('Ravn, for long transcripts', 'Ravn, for lange utskrifter')}</a></li></ul></div>
   </div>
-  <p class="fine">{t('Svale is free, and made in Norway. This site has no cookies and no tracking.', 'Svale er gratis, og laget i Norge. Nettstedet har ingen informasjonskapsler og ingen sporing.')}</p>
+  <p class="fine">{t('Svale is free and open source, under the MIT licence, and made in Norway. This site has no cookies and no tracking.', 'Svale er gratis og åpen kildekode, med MIT-lisens, og laget i Norge. Nettstedet har ingen informasjonskapsler og ingen sporing.')}</p>
 </footer>
 </body>
 </html>
@@ -633,7 +633,7 @@ def faq(lang):
 {split(t("Is it for us?", "Er det noe for oss?"), rows([
     (t("What kind of meetings?", "Hva slags møter?"), t("Any that happen in one room and should reach more people than fit in it: lectures, conferences, all-hands, councils, boards, annual meetings. The pictures on this site show a made-up university college.", "Alle som skjer i ett rom og bør nå flere enn dem som får plass: forelesninger, konferanser, allmøter, kommunestyrer, styrer, årsmøter. Bildene på dette nettstedet viser en oppdiktet høgskole.")),
     (t("How do we try it?", "Hvordan prøver vi det?"), t(f"<a href=\"{url(lang, 'setup')}\">Set it up</a> and run a practice meeting. It goes as a real one does, nobody outside sees it, and nothing is kept. Practise in your own room, with your own cameras and microphones, before the first real meeting.", f"<a href=\"{url(lang, 'setup')}\">Sett det opp</a> og kjør et øvingsmøte. Det går som et ekte, ingen utenfor ser det, og ingenting blir tatt vare på. Øv i deres eget rom, med deres egne kameraer og mikrofoner, før det første ekte møtet.")),
-    (t("What does it cost?", "Hva koster det?"), t("Nothing. You need a server and a computer in the room.", "Ingenting. Dere trenger en server og en maskin i rommet.")),
+    (t("What does it cost?", "Hva koster det?"), t("Nothing. Svale is open source under the MIT licence. You need a server and a computer in the room.", "Ingenting. Svale er åpen kildekode med MIT-lisens. Dere trenger en server og en maskin i rommet.")),
     (t("Can several rooms share a server?", "Kan flere rom dele en server?"), t("Yes. One server holds several organisations, each with its own pages, keys and look, and several rooms can be on air at the same time.", "Ja. Én server rommer flere organisasjoner, hver med egne sider, nøkler og utseende, og flere rom kan være på lufta samtidig.")),
     (t("Can we limit who watches?", "Kan vi begrense hvem som ser på?"), t("Not in Svale itself: the pages have no sign-in. For an internal meeting, keep the server on your own network or behind your own sign-in.", "Ikke i Svale selv: Sidene har ingen innlogging. For et internt møte lar dere serveren stå på eget nett eller bak deres egen innlogging.")),
     (t("Does it use a cloud service?", "Bruker det en skytjeneste?"), t("No. Speech is turned into text in the room, and the video is on your own server.", "Nei. Tale gjøres om til tekst i rommet, og videoen ligger på deres egen server.")),

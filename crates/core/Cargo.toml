@@ -3,6 +3,7 @@ name = "svale-core"
 description = "What Svale knows and decides, with no window, camera or network."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [lints]
 workspace = true

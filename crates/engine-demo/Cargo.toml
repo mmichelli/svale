@@ -3,6 +3,7 @@ name = "svale-engine-demo"
 description = "A scripted stand-in for the speech engine, for tests and for trying Svale without a model."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [lints]
 workspace = true

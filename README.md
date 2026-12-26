@@ -50,6 +50,11 @@ in the room with a test picture instead of a camera. Nothing leaves the computer
 [docs/setup.md](docs/setup.md) has the server, the computer in the room, and how an assistant can do most
 of it. The same text is at [svale.michelli.no/llms.txt](https://svale.michelli.no/llms.txt).
 
+## Licence
+
+Svale is [MIT licensed](LICENSE). The font and the video player in the server's pages have their own
+licences, beside them in `crates/relay/web`.
+
 ## What is where
 
 | Folder | What |
