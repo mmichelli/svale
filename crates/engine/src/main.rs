@@ -22,6 +22,8 @@ const LONGEST: f32 = 20.0;
 const BEFORE: usize = RATE / 2;
 /// Words so far are read this often.
 const OFTEN: usize = RATE * 3 / 2;
+/// A turn this long with no words in it is read again in parts.
+const AGAIN: usize = RATE * 6;
 
 struct Piece { id: u64, start_ms: u64, end_ms: u64, sound: Vec<f32> }
 #[derive(Default)]
@@ -69,6 +71,23 @@ fn read(model: &OfflineRecognizer, sound: &[f32]) -> String {
     model.decode(&s);
     let text = s.get_result().map(|r| r.text.trim().to_string()).unwrap_or_default();
     if text.chars().any(char::is_alphanumeric) { repeats::said_once(&text) } else { String::new() }
+}
+
+/// A whole turn's words.  A long turn that the model gives nothing for, as when it opens with
+/// noise or music, is read again as two, parted where it is most quiet: what stood before the
+/// speech does not take the speech with it.
+fn read_turn(model: &OfflineRecognizer, sound: &[f32]) -> String {
+    let text = read(model, sound);
+    if !text.is_empty() || sound.len() < AGAIN { return text }
+    let (first, rest) = sound.split_at(quietest(sound));
+    [read_turn(model, first), read_turn(model, rest)].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// Where the middle half of a sound is most quiet, to a fifth of a second.
+fn quietest(sound: &[f32]) -> usize {
+    let (step, from, to) = (RATE / 5, sound.len() / 4, sound.len() * 3 / 4);
+    let loud = |at: &usize| sound[*at..(*at + step).min(sound.len())].iter().map(|x| x * x).sum::<f32>();
+    (from..to).step_by(step / 2).min_by(|a, b| loud(a).total_cmp(&loud(b))).map_or(sound.len() / 2, |at| at + step / 2)
 }
 
 /// Finds the turns in the sound and queues them.
@@ -161,7 +180,8 @@ fn work() -> Result<(), String> {
         let (piece, live) = match t.pieces.pop_front() { Some(p) => (p, false), None => match t.live.take() { Some(p) => (p, true), None => return } };
         let behind: usize = t.pieces.iter().map(|p| p.sound.len()).sum();
         drop(t);
-        let text = read(&reader, &piece.sound);
+        // Words so far are read once, and quickly; a finished turn is read until its words are found.
+        let text = if live { read(&reader, &piece.sound) } else { read_turn(&reader, &piece.sound) };
         let Piece { id, start_ms, end_ms, .. } = piece;
         match (live, text.is_empty()) {
             // The turn may have ended while this was read: then its words so far are old.
@@ -192,4 +212,20 @@ fn work() -> Result<(), String> {
 
 fn main() {
     if let Err(what) = work() { say(&Event::Trouble { what }); std::process::exit(1) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_turn_is_parted_where_it_is_most_quiet() {
+        // Ten seconds of sound with a fifth of a second's quiet after six, and another near the end that is too far out.
+        let mut sound = vec![0.5f32; RATE * 10];
+        for at in [RATE * 6, RATE * 9] { sound[at..at + RATE / 5].fill(0.0) }
+        let at = quietest(&sound);
+        assert!(at.abs_diff(RATE * 6 + RATE / 10) <= RATE / 10, "{at}");
+        // Sound that is as loud all through is parted within its middle half.
+        let even = quietest(&vec![0.5f32; RATE * 8]);
+        assert!((RATE * 2..=RATE * 6).contains(&even), "{even}");
+    }
 }
