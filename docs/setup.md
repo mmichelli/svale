@@ -41,6 +41,8 @@ picture is about 3 Mbit/s, so the line is what limits: 300 viewers need 1 Gbit/s
 On Linux, with GTK 4.14, libadwaita 1.5 and Rust:
 
 ```sh
+git clone https://github.com/mmichelli/svale.git
+cd svale
 scripts/build.sh release
 packaging/linux/install.sh
 ```
