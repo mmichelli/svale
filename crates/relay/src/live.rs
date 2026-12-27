@@ -26,6 +26,9 @@ pub struct Live {
     stop: watch::Sender<bool>,
 }
 
+/// How the packager says that a room stopped sending, which is nothing to tell of.
+const USUAL: [&str; 2] = ["stopped", "the room stopped sending"];
+
 impl Live {
     pub fn new(run: String, began: u64) -> Arc<Live> { Arc::new(Live { run, began, inner: Mutex::default(), head: watch::channel((0, 0)).0, stop: watch::channel(false).0 }) }
 
@@ -47,11 +50,16 @@ impl Live {
         let (Some(mut input), Some(out)) = (child.stdin.take(), child.stdout.take()) else { return Ok(()) };
         input.write_all(format!("{}\n", serde_json::json!({"port": port, "passphrase": passphrase})).as_bytes()).await?;
         let mut out = BufReader::new(out);
-        let mut line = String::new();
+        let (mut line, mut last) = (String::new(), String::new());
         loop {
             line.clear();
             if out.read_line(&mut line).await? == 0 { return Ok(()) }
             let e: Packed = serde_json::from_str(&line)?;
+            // Why the room's picture is not taken in, once for each reason: the packager tries again by itself.
+            if let Packed::Ended { why } = &e {
+                if *why != last && !USUAL.contains(&why.as_str()) { eprintln!("svale-relay: the meeting on port {port} can't be received: {why}") }
+                last.clone_from(why);
+            }
             let mut bytes = Vec::new();
             if let Packed::Header { bytes: n } | Packed::Part { bytes: n, .. } = &e {
                 if *n > 64 << 20 { return Err(std::io::Error::other("a part that is far too large")) }

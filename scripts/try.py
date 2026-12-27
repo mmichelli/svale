@@ -1,5 +1,5 @@
 """What scripts/try.sh starts.  Ctrl-C, or closing the room's window, stops all of it."""
-import json, os, re, signal, socket, subprocess, sys, time, urllib.request
+import json, os, re, shutil, signal, socket, subprocess, sys, time, urllib.request
 D, BIN = sys.argv[1], os.environ["SVALE_BIN"]
 SERVER, ROOM = f"{D}/server", f"{D}/room"
 PROFILE = '''name = "Høgskolen i Svaledal"
@@ -29,7 +29,16 @@ def wait(what, f):
         except OSError: pass
         time.sleep(.05)
     sys.exit(f"{what} did not start. See {D}/*.log")
+def lacks():
+    """What this computer's GStreamer lacks, said before anything starts and not as a picture that never comes."""
+    said = []
+    for program, then in (("svale-media", "the room can't film"), ("svale-packager", "the server can't take a meeting in")):
+        gone = [l for l in subprocess.run([f"{BIN}/{program}", "--check"], capture_output=True, text=True).stdout.splitlines() if not l.endswith("for network cameras")]
+        if gone: said.append(f"Without these {then}:\n  " + "\n  ".join(gone))
+    if said and shutil.which("pacman"): said.append("Get them with: sudo pacman -S --needed gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav gst-plugin-isobmff")
+    return "\n".join(said)
 def main():
+    if gone := lacks(): sys.exit(gone)
     os.makedirs(SERVER, exist_ok=True); os.makedirs(f"{ROOM}/profile", exist_ok=True)
     keys = f"{D}/keys.txt"; new = not os.path.exists(keys)
     if new:

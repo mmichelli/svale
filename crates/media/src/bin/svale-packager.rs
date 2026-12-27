@@ -113,7 +113,23 @@ fn once(port: u64, passphrase: &str, stop: &AtomicBool) -> Result<String> {
     }
 }
 
+/// What this computer's GStreamer lacks for taking a meeting in, by the package each part comes in.
+fn missing() -> Vec<String> {
+    let needs: [(&str, &[&str]); 4] = [("core", &["queue", "capsfilter"]), ("good plugins", &["aacparse"]), ("bad plugins", &["srtsrc", "tsdemux", "h264parse"]),
+        ("Rust plugins, gst-plugins-rs", &["isofmp4mux"])];
+    needs.iter().filter_map(|(package, parts)| {
+        let gone: Vec<&str> = parts.iter().copied().filter(|p| gst::ElementFactory::find(p).is_none()).collect();
+        (!gone.is_empty()).then(|| format!("{} (in GStreamer's {package})", gone.join(", ")))
+    }).collect()
+}
+
 fn main() -> Result<()> {
+    // `--check` says what is missing, a line each, and nothing when all is there.
+    if std::env::args().any(|a| a == "--check") {
+        let all = gst::init().map_or_else(|e| vec![e.to_string()], |_| missing());
+        for m in &all { println!("{m}") }
+        std::process::exit(i32::from(!all.is_empty()));
+    }
     let mut lines = std::io::stdin().lock().lines();
     let Some(first) = lines.next() else { return Ok(()) };
     let v: serde_json::Value = serde_json::from_str(&first?)?;

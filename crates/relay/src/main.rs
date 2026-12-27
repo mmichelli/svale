@@ -135,6 +135,12 @@ async fn run(args: &[String], arg: impl Fn(&str) -> Option<String>) -> Result<()
             let ports = arg("--media-ports").unwrap_or_else(|| "9001-9050".into());
             let (a, b) = ports.split_once('-').and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?))).ok_or("--media-ports is two numbers, such as 9001-9050")?;
             let packager = std::env::current_exe()?.with_file_name(format!("svale-packager{}", std::env::consts::EXE_SUFFIX));
+            // Said at the start, and not first when a meeting begins: recordings still arrive, but nobody could watch.
+            match std::process::Command::new(&packager).arg("--check").output() {
+                Ok(o) if o.status.success() => {}
+                Ok(o) => eprintln!("svale-relay: a meeting can't be watched while it is held: this computer lacks {}", String::from_utf8_lossy(&o.stdout).trim().replace('\n', "; ")),
+                Err(e) => eprintln!("svale-relay: a meeting can't be watched while it is held: {} can't be run: {e}", packager.display()),
+            }
             let app: Shared = Arc::new(App { db, data, packager, inside: args.iter().any(|a| a == "--internal-webhooks"), chambers: Mutex::default(), live: Mutex::default(), saying: Mutex::default(), ports: Mutex::new((a..=b).collect()), asked: Mutex::default(), viewers: Mutex::default(), senders: Mutex::default(), secret: db::secret(), now: tokio::sync::Mutex::default() });
             tokio::spawn(archive::work(app.clone()));
             tokio::spawn(hooks::deliver(app.clone()));
