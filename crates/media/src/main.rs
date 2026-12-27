@@ -302,7 +302,7 @@ const ENCODERS: [&str; 5] = ["nvh264enc", "vah264enc", "vtenc_h264", "mfh264enc"
 fn missing() -> Vec<String> {
     let needs: [(&str, &[&str]); 5] = [
         ("base plugins", &["appsrc", "videoconvert", "videoscale", "videorate", "audioconvert", "audioresample", "volume", "decodebin"]),
-        ("good plugins", &["level", "mp4mux", "jpegenc", "audiocheblimit", "audiodynamic", "gdkpixbufoverlay", "aacparse"]),
+        ("good plugins", &["level", "mp4mux", "jpegenc", "audiocheblimit", "audiodynamic", "gdkpixbufoverlay", "aacparse", "jpegdec"]),
         ("bad plugins", &["srtsink", "rsvgoverlay", "rsvgdec", "webrtcdsp", "mpegtsmux", "h264parse"]),
         ("libav plugin", &["avenc_aac"]), ("core", &["queue", "tee", "filesink"])];
     let encoder = ENCODERS.iter().any(|e| gst::ElementFactory::find(e).is_some());

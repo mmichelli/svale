@@ -90,12 +90,50 @@ fn element(from: &str, what: What) -> Result<gst::Element> {
     })
 }
 
+/// The fastest a camera gives a mode, and whether that is a rate of its own to ask for.
+fn fastest(s: &gst::StructureRef) -> Option<(gst::Fraction, bool)> {
+    if let Ok(f) = s.get::<gst::Fraction>("framerate") { return Some((f, true)) }
+    if let Ok(l) = s.get::<gst::List>("framerate") { return l.iter().filter_map(|v| v.get::<gst::Fraction>().ok()).max().map(|f| (f, true)) }
+    s.get::<gst::FractionRange>("framerate").ok().map(|r| (r.max(), false))
+}
+
+/// Of the modes a camera has, the one nearest the picture Svale makes: fast enough first, then
+/// the most pixels of its own in that picture, then the least work.  Most cameras give their full
+/// size only as JPEG, and plain pictures small or slowly.
+fn best_mode(modes: &gst::Caps, jpeg: bool) -> Option<gst::Caps> {
+    let (wide, high) = (i64::from(WIDTH), i64::from(HEIGHT));
+    modes.iter().filter_map(|s| {
+        let plain = s.name() == "video/x-raw";
+        if !plain && !(jpeg && s.name() == "image/jpeg") { return None }
+        let (w, h) = (s.get::<i32>("width").ok()?, s.get::<i32>("height").ok()?);
+        let (rate, exact) = fastest(s)?;
+        let (pw, ph) = (i64::from(w), i64::from(h));
+        // As it stands in Svale's picture, with borders where the shape differs.
+        let fitted = if pw * high >= ph * wide { wide * (ph * wide / pw) } else { high * (pw * high / ph) };
+        let mut mode = gst::Caps::builder(s.name()).field("width", w).field("height", h);
+        if exact { mode = mode.field("framerate", rate) }
+        Some(((rate >= gst::Fraction::new(FPS, 1), fitted.min(pw * ph), -(pw * ph), plain), mode.build()))
+    }).max_by_key(|(how, _)| *how).map(|(_, mode)| mode)
+}
+
+/// What stands first after one of the computer's own cameras: its best mode, and what opens it.
+/// Nothing, when the camera does not say what it has: then it gives what it will.
+fn own_mode(src: &gst::Element) -> Vec<gst::Element> {
+    let make = gst::ElementFactory::make;
+    let jpeg = make("jpegdec").build().ok();
+    if src.set_state(gst::State::Ready).is_err() { return Vec::new() }
+    let Some(mode) = src.static_pad("src").and_then(|p| best_mode(&p.query_caps(None), jpeg.is_some())) else { return Vec::new() };
+    let opened = jpeg.filter(|_| mode.structure(0).is_some_and(|s| s.name() == "image/jpeg"));
+    make("capsfilter").property("caps", &mode).build().into_iter().chain(opened).collect()
+}
+
 fn run(from: &str, what: What, newest: &Arc<Mutex<Newest>>, stop: &AtomicBool, changed: &dyn Fn(bool, &str)) -> Result<()> {
     let pipe = gst::Pipeline::new();
     let src = element(from, what)?;
     let chain: &[&str] = match what { What::Picture => &["queue", "videoconvert", "videoscale", "videorate"], What::Sound => &["queue", "audioconvert", "audioresample"] };
     let mut all: Vec<gst::Element> = chain.iter().map(|n| gst::ElementFactory::make(n).build()).collect::<Result<_, _>>()?;
     if what == What::Picture { all[2].set_property("add-borders", true) }
+    if from.starts_with("/dev/video") { all.splice(0..0, own_mode(&src)); }
     let n = newest.clone();
     // A file is played at the speed it was made; a live source as it comes.
     let sink = gst_app::AppSink::builder().caps(&if what == What::Picture { video_caps() } else { sound_caps() })
@@ -166,4 +204,25 @@ pub fn still(file: Option<&Path>, svg: &str) -> Result<gst::Buffer> {
     let got = sink.try_pull_sample(gst::ClockTime::from_seconds(10));
     let _ = pipe.set_state(gst::State::Null);
     got.and_then(|s| s.buffer_owned()).with_context(|| format!("{} can't be shown as a picture", file.map_or("The slate".into(), |f| f.display().to_string())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_camera_is_asked_for_its_best_mode() {
+        gst::init().unwrap();
+        // What a laptop's own camera has: its full size fast only as JPEG.
+        let modes: gst::Caps = "image/jpeg,width=640,height=480,framerate=30/1; image/jpeg,width=1280,height=720,framerate=30/1; image/jpeg,width=640,height=360,framerate=30/1; \
+            video/x-raw,format=YUY2,width=640,height=480,framerate=30/1; video/x-raw,format=YUY2,width=1280,height=720,framerate=10/1; video/x-raw,format=YUY2,width=640,height=360,framerate=30/1".parse().unwrap();
+        let chosen = |modes: &gst::Caps, jpeg| best_mode(modes, jpeg).map(|c| c.to_string());
+        assert_eq!(chosen(&modes, true).as_deref(), Some("image/jpeg, width=(int)1280, height=(int)720, framerate=(fraction)30/1"));
+        // Without what opens JPEG: the largest that is fast enough, not the full size ten times a second.
+        assert_eq!(chosen(&modes, false).as_deref(), Some("video/x-raw, width=(int)640, height=(int)480, framerate=(fraction)30/1"));
+        // Plain pictures before JPEG when both are as good, the same shape before a larger one, and a choice of rates is left open.
+        let both: gst::Caps = "image/jpeg,width=1920,height=1080,framerate=30/1; image/jpeg,width=1280,height=720,framerate=30/1; video/x-raw,width=1280,height=720,framerate=[5/1,60/1]; video/x-raw,width=1280,height=960,framerate=30/1".parse().unwrap();
+        assert_eq!(chosen(&both, true).as_deref(), Some("video/x-raw, width=(int)1280, height=(int)720"));
+        // A camera that only says "any size" is left to give what it will.
+        assert_eq!(chosen(&"video/x-raw,width=[1,4096],height=[1,2160],framerate=[1/1,60/1]".parse().unwrap(), true), None);
+    }
 }
