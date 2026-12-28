@@ -47,6 +47,15 @@ def nothing():
     e.play(array.array("h", (int(r.gauss(0, 300)) for _ in range(16000 * 20))).tobytes()); e.stop()
     assert not e.of("segment") and not e.of("saying"), e.log
     return "no words from 20 s of silence and 20 s of noise"
+def faint():
+    """A long turn from far off, which the model gives no words for when it's read whole."""
+    turn = quiet(1) + wav(1) + quiet(.3) + wav(2) + quiet(.3) + wav(3) + quiet(3)
+    mix = "anoisesrc=c=pink:a=.004:r=16000:d=17:seed=1[n];[0]volume=.04[v];[v][n]amix=2:normalize=0:duration=first"
+    raw = ["-f", "s16le", "-ar", "16000", "-ac", "1"]
+    e = Engine(); e.play(subprocess.run(["ffmpeg", "-v", "error", *raw, "-i", "-", "-filter_complex", mix, *raw, "-"], input=turn, capture_output=True, check=True).stdout); e.stop()
+    text = " ".join(x["text"] for x in e.of("segment")).lower()
+    for w in ("kommunestyret", "budsjettet", "votering"): assert w in text, (w, text)
+    return text
 def cut_off():
     """Off air in the middle of a sentence, and on again later."""
     e = Engine(); w = wav(2); e.play(w[:len(w) // 2 // 2 * 2]); e.say(do="break"); e.at += 600_000; b = e.at; e.play(wav(1)); e.stop()
@@ -55,6 +64,6 @@ def cut_off():
 def run(f):
     try: return True, f.__name__, f()
     except Exception as x: return False, f.__name__, repr(x)
-with ThreadPoolExecutor() as ex: done = list(ex.map(run, [f for f in (words, live, nothing, cut_off) if len(sys.argv) < 4 or f.__name__ in sys.argv[3:]]))
+with ThreadPoolExecutor() as ex: done = list(ex.map(run, [f for f in (words, live, nothing, faint, cut_off) if len(sys.argv) < 4 or f.__name__ in sys.argv[3:]]))
 for ok, n, w in done: print("ok    " if ok else "FAILED", n, "-", str(w)[:700])
 sys.exit(not all(d[0] for d in done))
